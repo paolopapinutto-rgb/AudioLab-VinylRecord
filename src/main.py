@@ -3,6 +3,7 @@
 Passo 1: scelta di driver (ASIO / WASAPI) e scheda, indicatori di livello con
 spia di clip, registrazione in WAV 24 bit o 32 bit float scritta sul disco
 mentre si registra, bozze automatiche (niente "salva progetto").
+Passo 2: esportazione del master e della copia CD 16 bit / 44,1 kHz con dither.
 """
 
 import os
@@ -20,6 +21,8 @@ from PySide6.QtWidgets import (  # noqa: E402
 
 import bozze  # noqa: E402
 import dispositivi  # noqa: E402
+import esporta  # noqa: E402
+import finestra_esporta  # noqa: E402
 import impostazioni  # noqa: E402
 import registratore  # noqa: E402
 import tema  # noqa: E402
@@ -27,8 +30,8 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.1"
-BASE_MINIMA = 1  # versione minima della base (exe) necessaria a questo codice
+VERSIONE = "0.2"
+BASE_MINIMA = 2  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
 
@@ -271,6 +274,11 @@ class Finestra(QMainWindow):
         self.btn_apri.setObjectName("piccolo")
         self.btn_apri.clicked.connect(self._apri_cartella_bozza)
         riga.addWidget(self.btn_apri)
+        self.btn_esporta = QPushButton("Esporta…")
+        self.btn_esporta.setObjectName("piccolo")
+        self.btn_esporta.setToolTip("Crea il master e la copia CD 16 bit / 44,1 kHz")
+        self.btn_esporta.clicked.connect(self._esporta_bozza)
+        riga.addWidget(self.btn_esporta)
         self.btn_cestino = QPushButton("Sposta nel cestino")
         self.btn_cestino.setObjectName("piccolo")
         self.btn_cestino.clicked.connect(self._cestina_bozza)
@@ -604,11 +612,33 @@ class Finestra(QMainWindow):
             os.path.normcase(c) == os.path.normcase(self.bozza.cartella)
         self.btn_apri.setEnabled(c is not None)
         self.btn_cestino.setEnabled(c is not None and not in_uso)
+        stato = ""
+        if c is not None:
+            try:
+                stato = bozze.apri(c).stato
+            except (OSError, ValueError):
+                stato = "rovinata"
+        self.btn_esporta.setEnabled(c is not None and not in_uso and stato != "rovinata")
 
     def _apri_cartella_bozza(self):
         c = self._bozza_selezionata()
         if c and os.path.isdir(c):
             QDesktopServices.openUrl(QUrl.fromLocalFile(c))
+
+    def _esporta_bozza(self):
+        c = self._bozza_selezionata()
+        if not c or (self.bozza is not None and os.path.normcase(c) ==
+                     os.path.normcase(self.bozza.cartella)):
+            return
+        try:
+            b = bozze.apri(c)
+            wavlive.leggi_info(b.wav)
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, NOME_APP, "Non riesco a leggere la registrazione:\n%s" % e)
+            return
+        f = finestra_esporta.FinestraEsporta(b, self.imp, self)
+        f.exec()
+        self.aggiorna_bozze()
 
     def _cestina_bozza(self):
         from PySide6.QtCore import QFile
@@ -664,7 +694,7 @@ def verifica(file_risultato):
         t = np.arange(sr) / sr
         a = np.stack([0.5 * np.sin(2 * np.pi * 440 * t)] * 2, axis=1).astype(np.float32)
         cartella = tempfile.mkdtemp()
-        for formato in wavlive.FORMATI:
+        for formato in wavlive.FORMATI_REGISTRAZIONE:
             p = os.path.join(cartella, "prova_%s.wav" % formato)
             w = wavlive.WavLive(p, sr, 2, formato)
             for k in range(0, sr, 512):
@@ -680,6 +710,14 @@ def verifica(file_risultato):
                 f.write(b"\0\0\0\0")
             if wavlive.ripara(p) != sr:
                 raise RuntimeError("riparazione %s non riuscita" % formato)
+        cd = os.path.join(cartella, "prova_cd.wav")
+        r = esporta.esporta(p, cd, "pcm16", esporta.FREQ_CD, True, seme=1)
+        b, sr_cd = wavlive.leggi(cd)
+        ampiezza = float(np.sqrt(2) * b[sr_cd // 4:-sr_cd // 4, 0].std())
+        righe.append("copia CD: %d campioni a %d Hz, ampiezza %.4f" % (len(b), sr_cd, ampiezza))
+        if sr_cd != 44100 or abs(len(b) - 44100) > 1 or abs(ampiezza - 0.5) > 0.001 or \
+                r["tagliati"]:
+            raise RuntimeError("copia CD sbagliata")
         m = dispositivi.sd()
         if m is None:
             raise RuntimeError("sounddevice: %s" % dispositivi.errore_libreria())

@@ -16,9 +16,17 @@ Fa parte di AudioLab insieme ad [AudioOptimizer](https://github.com/paolopapinut
 
 Cartella predefinita: `Documenti\AudioLab VinylRecord\Bozze`
 
+## Passo 2 (versione 0.2)
+
+- **Esporta** da una bozza:
+  - **master** in WAV 24 bit o 32 bit float alla frequenza della registrazione (se il formato è lo stesso, copia identica al bit)
+  - **copia CD** 16 bit / 44,1 kHz: ricampionamento polifase con filtro di Kaiser (piatto fino a circa 20 kHz, oltre 100 dB di attenuazione sopra 22,05 kHz) e dither TPDF
+- Lavoro a blocchi in un thread a parte, con barra di avanzamento e Annulla; un'esportazione annullata non lascia file a metà
+- Avviso se nel passaggio a 24 o 16 bit qualche campione sopra 0 dBFS viene tagliato (solo da registrazioni a 32 bit float)
+- I file vanno in `Documenti\AudioLab VinylRecord\Esportati` (si può cambiare)
+
 ## Prossimi passi
 
-2. Esportazione: master 24 / 32 bit float e copia 16 bit / 44,1 kHz con dither
 3. Divisione dei brani con la forma d'onda
 4. Tag e copertina da Discogs
 5. De-click (lo stesso di AudioOptimizer), facoltativo
@@ -31,7 +39,7 @@ Cartella predefinita: `Documenti\AudioLab VinylRecord\Bozze`
 
 ## Tecnologie
 
-- Python 3, PySide6 (interfaccia), numpy
+- Python 3, PySide6 (interfaccia), numpy, scipy (ricampionamento)
 - sounddevice / PortAudio, nella versione con ASIO inclusa nel pacchetto per Windows
 
 ## Base e app

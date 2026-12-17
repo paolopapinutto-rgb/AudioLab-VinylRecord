@@ -16,6 +16,10 @@ PREDEFINITE = {
     "formato": "pcm24",        # pcm24 / float32
     "esclusivo": True,         # WASAPI esclusivo
     "cartella": "",            # cartella principale (vuota = Documenti/AudioLab VinylRecord)
+    "cartella_esporta": "",    # dove vanno i file esportati (vuota = <cartella>/Esportati)
+    "esporta_master": True,
+    "esporta_cd": True,
+    "formato_master": "",      # pcm24 / float32 (vuoto = come la registrazione)
 }
 
 
@@ -44,3 +48,9 @@ class Impostazioni:
         if c and os.path.isdir(c):
             return c
         return bozze.cartella_predefinita()
+
+    def cartella_esporta(self):
+        c = self.get("cartella_esporta")
+        if c and os.path.isdir(c):
+            return c
+        return os.path.join(self.cartella(), "Esportati")

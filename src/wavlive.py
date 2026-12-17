@@ -5,7 +5,8 @@ si chiude all'improvviso (o salta la corrente) il WAV resta leggibile fino
 all'ultimo aggiornamento. `ripara()` sistema comunque le dimensioni scritte
 nell'intestazione di un file rimasto a metà.
 
-Formati: "pcm24" (24 bit intero) e "float32" (32 bit virgola mobile).
+Formati: "pcm24" (24 bit intero), "float32" (32 bit virgola mobile) e
+"pcm16" (16 bit intero, per la copia CD: il dither va aggiunto prima).
 """
 
 import os
@@ -18,7 +19,11 @@ FORMATI = {
     # nome: (codice WAV, byte per campione, descrizione)
     "pcm24": (1, 3, "24 bit"),
     "float32": (3, 4, "32 bit float"),
+    "pcm16": (1, 2, "16 bit"),
 }
+
+# formati in cui si registra (il 16 bit serve solo per esportare)
+FORMATI_REGISTRAZIONE = ("pcm24", "float32")
 
 # oltre questo limite un WAV normale non può andare (4 GB): ci fermiamo prima
 LIMITE_DATI = 4_000_000_000
@@ -46,6 +51,9 @@ def in_byte(blocco, formato):
     a = np.asarray(blocco, dtype=np.float32)
     if formato == "float32":
         return a.astype("<f4", copy=False).tobytes()
+    if formato == "pcm16":
+        v = np.clip(np.rint(a.astype(np.float64) * 32768.0), -32768, 32767).astype("<i2")
+        return v.tobytes()
     # 24 bit: si arrotonda al valore intero più vicino, senza superare il fondo scala
     v = np.clip(np.rint(a.astype(np.float64) * 8388608.0), -8388608, 8388607).astype("<i4")
     return v.reshape(-1).view(np.uint8).reshape(-1, 4)[:, :3].tobytes()
@@ -175,20 +183,52 @@ def ripara(percorso):
     return byte_dati // info["byte_per_frame"]
 
 
-def leggi(percorso):
-    """Legge tutto il WAV (formati di VinylRecord) come array float32."""
-    info = leggi_info(percorso)
-    with open(percorso, "rb") as f:
-        f.seek(info["offset_dati"])
-        grezzi = f.read(info["frame"] * info["byte_per_frame"])
-    if info["formato"] == "float32":
+def _da_byte(grezzi, formato, canali):
+    if formato == "float32":
         a = np.frombuffer(grezzi, dtype="<f4").copy()
-    elif info["formato"] == "pcm24":
+    elif formato == "pcm16":
+        a = (np.frombuffer(grezzi, dtype="<i2") / 32768.0).astype(np.float32)
+    elif formato == "pcm24":
         b = np.frombuffer(grezzi, dtype=np.uint8).reshape(-1, 3)
         v = (b[:, 0].astype(np.int32) | (b[:, 1].astype(np.int32) << 8) |
              (b[:, 2].astype(np.int32) << 16))
         v = np.where(v >= 1 << 23, v - (1 << 24), v)
         a = (v / 8388608.0).astype(np.float32)
     else:
-        raise ValueError("formato non gestito: %s" % info["formato"])
-    return a.reshape(-1, info["canali"]), info["rate"]
+        raise ValueError("formato non gestito: %s" % formato)
+    return a.reshape(-1, canali)
+
+
+class Lettore:
+    """Legge un WAV a blocchi, senza caricarlo tutto in memoria."""
+
+    def __init__(self, percorso):
+        self.info = leggi_info(percorso)
+        self.rate = self.info["rate"]
+        self.canali = self.info["canali"]
+        self.formato = self.info["formato"]
+        self.frame = self.info["frame"]
+        self.f = open(percorso, "rb")
+
+    def leggi(self, inizio, n):
+        """Frame da `inizio` a `inizio + n` (meno se il file finisce prima)."""
+        inizio = max(0, int(inizio))
+        n = max(0, min(int(n), self.frame - inizio))
+        bpf = self.info["byte_per_frame"]
+        self.f.seek(self.info["offset_dati"] + inizio * bpf)
+        return _da_byte(self.f.read(n * bpf), self.formato, self.canali)
+
+    def chiudi(self):
+        self.f.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.chiudi()
+
+
+def leggi(percorso):
+    """Legge tutto il WAV (formati di VinylRecord) come array float32."""
+    with Lettore(percorso) as r:
+        return r.leggi(0, r.frame), r.rate

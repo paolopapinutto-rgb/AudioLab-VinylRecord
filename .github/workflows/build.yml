@@ -17,7 +17,7 @@ permissions:
 
 env:
   # moduli del programma (cartella src): vanno anche dentro la base come copia interna
-  MODULI_APP: main tema impostazioni dispositivi registratore wavlive bozze vu
+  MODULI_APP: main tema impostazioni dispositivi registratore wavlive bozze vu esporta finestra_esporta
   # parti di Qt che il programma non usa
   ESCLUSI: >-
     PySide6.QtNetwork PySide6.QtQml PySide6.QtQuick PySide6.QtQuickWidgets
@@ -70,7 +70,7 @@ jobs:
           python -m PyInstaller --noconfirm --clean --windowed --name VinylRecord \
             --icon assets/icona/icona.ico \
             --paths src $(for m in $MODULI_APP; do echo --hidden-import $m; done) \
-            --hidden-import sounddevice --collect-binaries _sounddevice_data \
+            --hidden-import sounddevice --collect-binaries _sounddevice_data --hidden-import scipy.signal \
             $(for m in $ESCLUSI; do echo --exclude-module $m; done) \
             base/avvio.py
           python .github/scripts/alleggerisci.py dist/VinylRecord
@@ -171,7 +171,7 @@ jobs:
           python -m PyInstaller --noconfirm --clean --windowed --name VinylRecord \
             --osx-bundle-identifier it.audiolab.vinylrecord --icon assets/icona/icona.icns \
             --paths src $(for m in $MODULI_APP; do echo --hidden-import $m; done) \
-            --hidden-import sounddevice --collect-binaries _sounddevice_data \
+            --hidden-import sounddevice --collect-binaries _sounddevice_data --hidden-import scipy.signal \
             $(for m in $ESCLUSI; do echo --exclude-module $m; done) \
             base/avvio.py
           python .github/scripts/alleggerisci.py dist/VinylRecord.app

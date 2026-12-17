@@ -63,3 +63,29 @@ def test_registrazione_con_scheda_finta(tmp_path, monkeypatch):
     assert el[0].dati["durata"] > 0
     assert f.tabella.rowCount() == 1
     f.close()
+
+
+def test_esporta_dalla_finestra(tmp_path, monkeypatch):
+    import numpy as np
+    import bozze
+    import finestra_esporta
+    import wavlive
+    app, f = _finestra(tmp_path, monkeypatch)
+    b = bozze.nuova(str(tmp_path), "Lato A", 96000, "pcm24", 2)
+    w = wavlive.WavLive(b.wav, 96000, 2, "pcm24")
+    w.scrivi(np.zeros((96000, 2), dtype=np.float32))
+    w.chiudi()
+    b.aggiorna(stato="completa", durata=1.0)
+    f.aggiorna_bozze()
+    f.tabella.selectRow(0)
+    assert f.btn_esporta.isEnabled()
+    d = finestra_esporta.FinestraEsporta(bozze.apri(b.cartella), f.imp, f)
+    assert d.lbl_copia.text() == "copia identica della registrazione"
+    d.avvia()
+    d.aspetta()
+    assert "Fatto" in d.lbl_stato.text(), d.lbl_stato.text()
+    usciti = sorted(os.listdir(f.imp.cartella_esporta()))
+    assert usciti == ["Lato A - CD 16bit 44,1 kHz.wav", "Lato A - master 24bit 96 kHz.wav"]
+    assert len(bozze.apri(b.cartella).dati["esportazioni"]) == 2
+    d.close()
+    f.close()
