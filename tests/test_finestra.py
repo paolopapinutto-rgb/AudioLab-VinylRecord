@@ -87,6 +87,15 @@ def test_esporta_dalla_finestra(tmp_path, monkeypatch):
     usciti = sorted(os.listdir(f.imp.cartella_esporta()))
     assert usciti == ["Lato A - CD 16bit 44,1 kHz.wav", "Lato A - master 24bit 96 kHz.wav"]
     assert len(bozze.apri(b.cartella).dati["esportazioni"]) == 2
+    # dopo l'esportazione: Chiudi è il pulsante principale, niente doppioni
+    assert d.btn_chiudi.objectName() == "primario" and d.btn_chiudi.isDefault()
+    assert d.btn_esporta.text() == "Esporta di nuovo" and not d.btn_esporta.isEnabled()
+    d.btn_fmt["float32"].click()
+    assert d.btn_esporta.isEnabled()
+    d.btn_fmt["pcm24"].click()
+    assert not d.btn_esporta.isEnabled()
+    d.chk_cd.setChecked(False)
+    assert d.btn_esporta.isEnabled()
     d.close()
     f.close()
 

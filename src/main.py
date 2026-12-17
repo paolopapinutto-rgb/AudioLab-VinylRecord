@@ -31,7 +31,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.2.1"
+VERSIONE = "0.2.2"
 BASE_MINIMA = 2  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare

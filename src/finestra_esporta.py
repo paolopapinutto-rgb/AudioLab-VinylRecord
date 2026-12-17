@@ -28,6 +28,7 @@ class FinestraEsporta(QDialog):
         self._frazione = 0.0
         self._passo = ""
         self._risultato = None
+        self._fatte = None          # scelte dell'ultima esportazione riuscita
         d = bozza.dati
         self.setWindowTitle("Esporta")
         self.setMinimumWidth(520)
@@ -141,8 +142,29 @@ class FinestraEsporta(QDialog):
         self.lbl_copia.setText("copia identica della registrazione" if uguale else
                                "convertito dal %s" % wavlive.FORMATI.get(
                                    self.bozza.dati.get("formato"), ("", "", "?"))[2])
-        self.btn_esporta.setEnabled(self._thread is None and
-                                    (self.chk_master.isChecked() or self.chk_cd.isChecked()))
+        qualcosa = self.chk_master.isChecked() or self.chk_cd.isChecked()
+        gia_fatto = self._fatte is not None
+        uguali = gia_fatto and self._scelte() == self._fatte
+        self.btn_esporta.setEnabled(self._thread is None and qualcosa and not uguali)
+        # dopo un'esportazione il pulsante principale diventa Chiudi; "Esporta di
+        # nuovo" si accende solo se si cambia qualche scelta
+        self.btn_esporta.setText("Esporta di nuovo" if gia_fatto else "Esporta")
+        self._principale(self.btn_chiudi if gia_fatto else self.btn_esporta,
+                         self.btn_esporta if gia_fatto else self.btn_chiudi)
+
+    def _scelte(self):
+        return (self.chk_master.isChecked(), self.formato_master(), self.chk_cd.isChecked(),
+                self.lbl_cartella.text())
+
+    def _principale(self, primo, secondo):
+        if primo.objectName() == "primario":
+            return
+        primo.setObjectName("primario")
+        secondo.setObjectName("")
+        for b in (primo, secondo):
+            b.setDefault(b is primo)
+            b.style().unpolish(b)
+            b.style().polish(b)
 
     def _cambia_cartella(self):
         c = QFileDialog.getExistingDirectory(self, "Cartella dei file esportati",
@@ -150,6 +172,7 @@ class FinestraEsporta(QDialog):
         if c:
             self.imp.set("cartella_esporta", c)
             self.lbl_cartella.setText(c)
+            self._aggiorna()
 
     def _apri_cartella(self):
         QDesktopServices.openUrl(QUrl.fromLocalFile(self.lbl_cartella.text()))
@@ -172,6 +195,7 @@ class FinestraEsporta(QDialog):
         self._annulla = False
         self._frazione = 0.0
         self._risultato = None
+        self._scelte_in_corso = self._scelte()
         self._thread = threading.Thread(target=self._lavora, args=(da_fare,), daemon=True)
         for w in (self.chk_master, self.chk_cd, self.btn_cartella):
             w.setEnabled(False)
@@ -220,6 +244,7 @@ class FinestraEsporta(QDialog):
                     f["tagliati"]
             righe.append(riga)
         if esito == "ok":
+            self._fatte = self._scelte_in_corso
             self._stato("Fatto.\n" + "\n".join(righe), True)
         elif esito == "annullato":
             self._stato("Annullato." + ("\nGià esportati:\n" + "\n".join(righe) if righe else ""),
