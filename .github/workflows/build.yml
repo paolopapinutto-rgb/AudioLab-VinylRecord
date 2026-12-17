@@ -139,25 +139,27 @@ jobs:
     strategy:
       fail-fast: false
       # Intel a ogni modifica; Apple Silicon su richiesta (Run workflow -> "Compila anche Mac")
-      # oppure quando il messaggio del commit contiene "[apple silicon]"
+      # oppure quando il messaggio del commit contiene "[apple silicon]".
+      # Intel: Python 3.11 e Qt 6.4.3, le ultime versioni che funzionano ancora su
+      # macOS 10.14 / 10.15 Catalina (Qt 6.5 e successivi richiedono macOS 11).
       matrix:
-        include: ${{ fromJSON(((github.event_name == 'workflow_dispatch' && inputs.mac) || contains(github.event.head_commit.message, '[apple silicon]')) && '[{"os":"macos-15-intel","label":"Intel"},{"os":"macos-15","label":"AppleSilicon"}]' || '[{"os":"macos-15-intel","label":"Intel"}]') }}
+        include: ${{ fromJSON(((github.event_name == 'workflow_dispatch' && inputs.mac) || contains(github.event.head_commit.message, '[apple silicon]')) && '[{"os":"macos-15-intel","label":"Intel","python":"3.11","plat":"macosx_10_15_x86_64","qt":"PySide6==6.4.3","minimo":"10.15"},{"os":"macos-15","label":"AppleSilicon","python":"3.12","plat":"macosx_12_0_arm64","qt":"","minimo":"13.0"}]' || '[{"os":"macos-15-intel","label":"Intel","python":"3.11","plat":"macosx_10_15_x86_64","qt":"PySide6==6.4.3","minimo":"10.15"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
 
       # le versioni più recenti di Qt e NumPy funzionano solo sui macOS nuovissimi:
       # si scaricano apposta quelle compatibili con i Mac più vecchi
-      - name: Librerie (compatibili con macOS 11+ Intel / 12+ Apple Silicon)
+      - name: Librerie (compatibili con macOS ${{ matrix.minimo }}+)
         run: |
           python -m pip install --upgrade pip pyinstaller pytest
-          if [ "$(uname -m)" = arm64 ]; then PLAT=macosx_12_0_arm64; else PLAT=macosx_11_0_x86_64; fi
-          python -m pip download --only-binary=:all: --platform "$PLAT" --implementation cp \
-            --python-version 3.12 -d wheels -r requirements.txt
-          python -m pip install --no-index --find-links wheels -r requirements.txt
+          python -m pip download --only-binary=:all: --platform "${{ matrix.plat }}" --implementation cp \
+            --python-version ${{ matrix.python }} -d wheels -r requirements.txt ${{ matrix.qt }}
+          python -m pip install --no-index --find-links wheels -r requirements.txt ${{ matrix.qt }}
           ls wheels
+          python -c "import PySide6, numpy, sys; print('Python', sys.version.split()[0], '- Qt', PySide6.__version__, '- numpy', numpy.__version__)"
 
       - name: Test su Mac
         run: python -m pytest tests -q -rs -s
@@ -232,8 +234,10 @@ jobs:
                   if v > peggiore:
                       peggiore, chi = v, p
           print("macOS minimo richiesto: %d.%d (da %s)" % (peggiore + (chi,)))
-          if peggiore > (13, 0):
-              raise SystemExit("Errore: l'app richiederebbe macOS %d.%d" % peggiore)
+          limite = tuple(int(x) for x in "${{ matrix.minimo }}".split("."))
+          if peggiore > limite:
+              raise SystemExit("Errore: l'app richiederebbe macOS %d.%d (massimo ammesso %s)"
+                               % (peggiore + ("${{ matrix.minimo }}",)))
           PY
 
       - name: Pacchetto

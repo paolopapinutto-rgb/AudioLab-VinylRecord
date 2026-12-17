@@ -26,7 +26,7 @@ Cartella predefinita: `Documenti\AudioLab VinylRecord\Bozze`
 
 ## Piattaforme
 
-- Windows (exe) e macOS (app; Intel a ogni modifica, Apple Silicon su richiesta), compilati automaticamente con GitHub Actions
+- Windows (exe) e macOS (app; Intel da macOS 10.15 Catalina a ogni modifica, Apple Silicon su richiesta), compilati automaticamente con GitHub Actions
 - Su Mac il driver è Core Audio (ASIO e WASAPI esistono solo su Windows); al primo avvio macOS chiede il permesso di usare gli ingressi audio
 
 ## Tecnologie

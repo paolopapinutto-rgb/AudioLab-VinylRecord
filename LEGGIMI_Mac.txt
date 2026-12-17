@@ -14,7 +14,7 @@ Mac Intel o Mac con chip M?
 - Menu Apple -> Informazioni su questo Mac: "Chip Apple M..." = Apple
   Silicon (serve VinylRecord_Mac_AppleSilicon.zip, macOS 12.3 o più
   recente); "Processore Intel..." = Intel (VinylRecord_Mac_Intel.zip,
-  macOS 11 o più recente).
+  macOS 10.15 Catalina o più recente).
 
 Permesso di registrare:
 Al primo avvio macOS chiede se VinylRecord può usare il microfono (cioè gli
