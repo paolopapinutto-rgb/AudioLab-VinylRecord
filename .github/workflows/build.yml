@@ -17,7 +17,7 @@ permissions:
 
 env:
   # moduli del programma (cartella src): vanno anche dentro la base come copia interna
-  MODULI_APP: main tema impostazioni dispositivi registratore wavlive bozze vu esporta finestra_esporta finestra_info aggiorna
+  MODULI_APP: main tema impostazioni dispositivi registratore wavlive bozze vu esporta finestra_esporta finestra_info aggiorna cattura
   # parti di Qt che il programma non usa
   ESCLUSI: >-
     PySide6.QtNetwork PySide6.QtQml PySide6.QtQuick PySide6.QtQuickWidgets
@@ -63,6 +63,16 @@ jobs:
       - name: Test su Windows
         run: python -m pytest tests -q -rs -s
 
+      # vr_cattura.exe: cattura del "suono del computer" (loopback WASAPI), va nella cartella app
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Compila vr_cattura.exe
+        shell: cmd
+        run: |
+          cl /nologo /O2 /EHsc /std:c++17 /utf-8 /W3 cattura\windows\vr_cattura.cpp /Fe:vr_cattura.exe ole32.lib || exit /b 1
+          vr_cattura.exe --versione
+          vr_cattura.exe info
+          exit /b 0
+
       # base: exe di avvio con Python, Qt, librerie (PortAudio con ASIO) e una copia interna del programma
       - name: Crea la base (cartella)
         shell: bash
@@ -81,6 +91,7 @@ jobs:
         run: |
           mkdir -p dist/VinylRecord/app
           cp src/*.py src/*.png src/*.pdf dist/VinylRecord/app/
+          cp vr_cattura.exe dist/VinylRecord/app/
 
       - name: Prova dell'app compilata
         shell: pwsh

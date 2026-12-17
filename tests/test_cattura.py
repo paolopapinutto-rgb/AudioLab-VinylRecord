@@ -1,0 +1,64 @@
+"""Prove della sorgente «Suono del computer» con un finto vr_cattura."""
+
+import os
+import sys
+import time
+
+import numpy as np
+import pytest
+
+QUI = os.path.dirname(__file__)
+sys.path.insert(0, os.path.join(QUI, "..", "src"))
+import cattura  # noqa: E402
+import registratore  # noqa: E402
+import wavlive  # noqa: E402
+
+FINTO = os.path.join(QUI, "cattura_finta.py")
+
+
+@pytest.fixture
+def finto(monkeypatch):
+    monkeypatch.setattr(cattura, "_comando", lambda *a: [sys.executable, FINTO] + list(a))
+    monkeypatch.setattr(cattura, "_SENZA_FINESTRA", 0)
+
+
+def test_info(finto):
+    i = cattura.info()
+    assert i["ok"] and i["rate"] == 48000 and i["dispositivo"] == "Altoparlanti finti"
+
+
+def test_errore_leggibile(monkeypatch):
+    monkeypatch.setattr(cattura, "_comando", lambda *a: [sys.executable, FINTO, "rotto"])
+    i = cattura.info()
+    assert not i["ok"] and "uscita" in i["errore"]
+    s = cattura.StreamCattura(callback=lambda *a: None)
+    with pytest.raises(RuntimeError, match="uscita"):
+        s.start()
+    assert not s.active
+
+
+def test_registra_il_suono_del_computer(finto, tmp_path):
+    reg = registratore.Registratore()
+    reg.apri(None, "Suono del computer", [0, 1], 48000, fabbrica=cattura.StreamCattura)
+    p = str(tmp_path / "s.wav")
+    reg.avvia(p, "float32")
+    time.sleep(0.6)
+    picchi, clip = reg.leggi_livelli()
+    assert np.allclose(picchi, 0.5, atol=0.01) and list(clip) == [0, 0]
+    secondi = reg.ferma()
+    reg.chiudi()
+    assert secondi > 0.2
+    a, sr = wavlive.leggi(p)
+    assert sr == 48000 and a.shape[1] == 2
+    assert abs(np.sqrt(2) * a[:, 0].std() - 0.5) < 0.01
+
+
+def test_cattura_che_si_ferma(finto):
+    reg = registratore.Registratore()
+    reg.apri(None, "Suono del computer", [0, 1], 48000, fabbrica=cattura.StreamCattura)
+    reg.stream.p.kill()                     # vr_cattura chiuso di colpo
+    reg.stream.p.wait()
+    time.sleep(0.2)
+    msg = reg.controlla()
+    assert msg and "fermato" in msg
+    assert not reg.aperto

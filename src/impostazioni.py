@@ -9,6 +9,7 @@ import bozze
 
 PREDEFINITE = {
     "tema": "auto",            # auto / chiaro / scuro
+    "sorgente": "scheda",      # scheda / sistema (suono del computer, Windows)
     "driver": "",              # nome del driver (es. "ASIO")
     "scheda": "",              # nome della scheda
     "ingressi": "1-2",

@@ -47,8 +47,11 @@ class Registratore:
     def aperto(self):
         return self.stream is not None
 
-    def apri(self, indice, nome_hostapi, canali, frequenza, esclusivo=True, blocco=0):
-        """Apre l'ingresso. Solleva l'eccezione del driver se non si apre."""
+    def apri(self, indice, nome_hostapi, canali, frequenza, esclusivo=True, blocco=0,
+             fabbrica=None):
+        """Apre l'ingresso. Solleva l'eccezione del driver se non si apre.
+        fabbrica: al posto della scheda, un'altra sorgente con la stessa interfaccia
+        di sounddevice.InputStream (per esempio il suono del computer)."""
         self.chiudi()
         extra, n, colonne = dispositivi.impostazioni_driver(nome_hostapi, canali, esclusivo)
         self._colonne = colonne
@@ -61,8 +64,9 @@ class Registratore:
         parametri = dict(device=indice, channels=n, samplerate=frequenza, dtype="float32",
                          blocksize=blocco, latency="high", extra_settings=extra,
                          callback=self._callback)
-        if self._fabbrica is not None:
-            s = self._fabbrica(**parametri)
+        fabbrica = fabbrica or self._fabbrica
+        if fabbrica is not None:
+            s = fabbrica(**parametri)
         else:
             m = dispositivi.sd()
             if m is None:
@@ -136,8 +140,11 @@ class Registratore:
             except Exception:
                 attivo = False
             if not attivo:
+                dettaglio = getattr(self.stream, "errore", None)
                 msg = ("L'ingresso si è fermato: la scheda è stata scollegata o il driver "
                        "si è bloccato.")
+                if dettaglio:
+                    msg = "L'ingresso si è fermato: %s." % str(dettaglio).rstrip(".")
                 if self.registra:
                     msg += " La registrazione è stata salvata fino a quel punto."
                 self.chiudi()

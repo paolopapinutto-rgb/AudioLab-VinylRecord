@@ -5,6 +5,7 @@ spia di clip, registrazione in WAV 24 bit o 32 bit float scritta sul disco
 mentre si registra, bozze automatiche (niente "salva progetto").
 Passo 2: esportazione del master e della copia CD 16 bit / 44,1 kHz con dither.
 Informazioni (guida PDF, tema) e Aggiorna (scarica la cartella app da GitHub).
+Sorgente «Suono del computer» su Windows (loopback, con vr_cattura.exe).
 Pausa (stesso file, dissolvenza di 10 ms contro i clic) e Scarta (nel cestino).
 """
 
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (  # noqa: E402
 
 import aggiorna  # noqa: E402
 import bozze  # noqa: E402
+import cattura  # noqa: E402
 import dispositivi  # noqa: E402
 import esporta  # noqa: E402
 import finestra_esporta  # noqa: E402
@@ -34,7 +36,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.2.3"
+VERSIONE = "0.3"
 BASE_MINIMA = 2  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -188,16 +190,27 @@ class Finestra(QMainWindow):
             cb.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             cb.setMinimumContentsLength(18)
-        g.addWidget(_etichetta("Driver"), 0, 0)
-        g.addWidget(self.cb_driver, 0, 1, 1, 3)
-        g.addWidget(_etichetta("Scheda"), 1, 0)
-        g.addWidget(self.cb_scheda, 1, 1, 1, 3)
-        g.addWidget(_etichetta("Ingressi"), 2, 0)
-        g.addWidget(self.cb_ingressi, 2, 1)
-        g.addWidget(_etichetta("Frequenza"), 2, 2)
-        g.addWidget(self.cb_frequenza, 2, 3)
+        self.cb_sorgente = QComboBox()
+        self.cb_sorgente.addItem("Scheda audio (ingressi)", "scheda")
+        if cattura.disponibile():
+            self.cb_sorgente.addItem("Suono del computer (tutto)", "sistema")
+        self.cb_sorgente.setToolTip("Scheda audio: giradischi e altri apparecchi collegati agli "
+                                    "ingressi.\nSuono del computer: quello che esce dagli "
+                                    "altoparlanti o dalle cuffie predefiniti.")
+        k = self.cb_sorgente.findData(self.imp.get("sorgente"))
+        self.cb_sorgente.setCurrentIndex(max(0, k))
+        g.addWidget(_etichetta("Sorgente"), 0, 0)
+        g.addWidget(self.cb_sorgente, 0, 1, 1, 3)
+        g.addWidget(_etichetta("Driver"), 1, 0)
+        g.addWidget(self.cb_driver, 1, 1, 1, 3)
+        g.addWidget(_etichetta("Scheda"), 2, 0)
+        g.addWidget(self.cb_scheda, 2, 1, 1, 3)
+        g.addWidget(_etichetta("Ingressi"), 3, 0)
+        g.addWidget(self.cb_ingressi, 3, 1)
+        g.addWidget(_etichetta("Frequenza"), 3, 2)
+        g.addWidget(self.cb_frequenza, 3, 3)
 
-        g.addWidget(_etichetta("Formato"), 3, 0)
+        g.addWidget(_etichetta("Formato"), 4, 0)
         seg = QHBoxLayout()
         seg.setSpacing(0)
         self.gruppo_formato = QButtonGroup(self)
@@ -213,7 +226,7 @@ class Finestra(QMainWindow):
             self.btn_formato[chiave] = b
             seg.addWidget(b)
         seg.addStretch(1)
-        g.addLayout(seg, 3, 1, 1, 3)
+        g.addLayout(seg, 4, 1, 1, 3)
         lay.addLayout(g)
         f = self.imp.get("formato")
         self.btn_formato.get(f, self.btn_formato["pcm24"]).setChecked(True)
@@ -244,6 +257,8 @@ class Finestra(QMainWindow):
         self.cb_frequenza.currentIndexChanged.connect(lambda *_: self._cambio("frequenza"))
         self.chk_esclusivo.toggled.connect(self._esclusivo_cambiato)
         self.btn_riprova.clicked.connect(self.riempi_driver)
+        self.cb_sorgente.currentIndexChanged.connect(lambda *_: self._cambio_sorgente())
+        self._info_sistema = None
         return riquadro
 
     def _crea_registrazione(self):
@@ -352,8 +367,67 @@ class Finestra(QMainWindow):
         return riquadro
 
     # ------------------------------------------------------------ elenchi
+    # ------------------------------------------------------------ sorgente
+    def sorgente(self):
+        return self.cb_sorgente.currentData() or "scheda"
+
+    def _cambio_sorgente(self):
+        if self.reg.registra:
+            return
+        self.imp.set("sorgente", self.sorgente())
+        self._abilita_scelte_scheda()
+        self.riempi_driver()
+
+    def _abilita_scelte_scheda(self):
+        scheda = self.sorgente() == "scheda"
+        for w in (self.cb_driver, self.cb_scheda, self.cb_ingressi, self.cb_frequenza):
+            w.setEnabled(scheda and not self.reg.registra)
+        if not scheda:
+            self.chk_esclusivo.setVisible(False)
+
+    def apri_sistema(self):
+        """Sorgente «Suono del computer»: apre la cattura dell'uscita predefinita."""
+        self.reg.chiudi()
+        self._abilita_scelte_scheda()
+        self._caricamento = True
+        for cb in (self.cb_driver, self.cb_scheda, self.cb_ingressi, self.cb_frequenza):
+            cb.clear()
+        self.cb_driver.addItem("Suono del computer", (None, "Suono del computer"))
+        self._caricamento = False
+        inf = cattura.info()
+        self._info_sistema = inf
+        if not inf.get("ok"):
+            self.btn_rec.setEnabled(False)
+            self.vu.spento()
+            self._mostra_ingresso("Non riesco a catturare il suono del computer: %s" %
+                                  inf.get("errore", "errore sconosciuto"), False)
+            return
+        rate = int(inf.get("rate") or 48000)
+        dispositivo = inf.get("dispositivo") or "uscita predefinita"
+        self._caricamento = True
+        self.cb_scheda.addItem(dispositivo, {"indice": None, "nome": dispositivo,
+                                             "ingressi": 2, "frequenza": rate})
+        self.cb_ingressi.addItem("1-2", [0, 1])
+        self.cb_frequenza.addItem(_khz(rate), rate)
+        self._caricamento = False
+        try:
+            self.reg.apri(None, "Suono del computer", [0, 1], rate,
+                          fabbrica=cattura.StreamCattura)
+        except Exception as e:
+            self.btn_rec.setEnabled(False)
+            self.vu.spento()
+            self._mostra_ingresso("Non riesco a catturare il suono del computer: %s" % e, False)
+            return
+        self.vu.imposta_canali(2)
+        self.btn_rec.setEnabled(True)
+        self._mostra_ingresso("Ingresso aperto: suono del computer · %s · %s\nIl livello dipende "
+                              "dal volume delle app e di Windows." % (dispositivo, _khz(rate)), True)
+
     def riempi_driver(self):
         if self.reg.registra:
+            return
+        if self.sorgente() == "sistema":
+            self.apri_sistema()
             return
         self.reg.chiudi()
         self._caricamento = True
@@ -452,7 +526,7 @@ class Finestra(QMainWindow):
                 self.cb_ingressi.currentData())
 
     def _cambio(self, cosa):
-        if self._caricamento or self.reg.registra:
+        if self._caricamento or self.reg.registra or self.sorgente() != "scheda":
             return
         if cosa == "driver":
             self.riempi_schede()
@@ -465,7 +539,7 @@ class Finestra(QMainWindow):
 
     def _esclusivo_cambiato(self, valore):
         self.imp.set("esclusivo", bool(valore))
-        if not self._caricamento and not self.reg.registra:
+        if not self._caricamento and not self.reg.registra and self.sorgente() == "scheda":
             self.riempi_frequenze()
 
     def _formato_cambiato(self, *_):
@@ -512,10 +586,12 @@ class Finestra(QMainWindow):
         self.lbl_ingresso.style().polish(self.lbl_ingresso)
 
     def _blocca_scelte(self, bloccate):
-        for w in (self.cb_driver, self.cb_scheda, self.cb_ingressi, self.cb_frequenza,
-                  self.chk_esclusivo, self.btn_riprova, self.ed_nome,
+        for w in (self.cb_sorgente, self.cb_driver, self.cb_scheda, self.cb_ingressi,
+                  self.cb_frequenza, self.chk_esclusivo, self.btn_riprova, self.ed_nome,
                   *self.btn_formato.values()):
             w.setEnabled(not bloccate)
+        if not bloccate:
+            self._abilita_scelte_scheda()
 
     # ------------------------------------------------------------ livelli
     def _aggiorna_livelli(self):
@@ -567,6 +643,8 @@ class Finestra(QMainWindow):
         try:
             b = bozze.nuova(radice, self.ed_nome.text(), cfg["frequenza"], formato,
                             cfg["n_canali"], s["nome"] if s else "", d[1] if d else "")
+            if self.sorgente() == "sistema":
+                b.aggiorna(sorgente="suono del computer")
             self.reg.avvia(b.wav, formato)
         except OSError as e:
             self.btn_rec.setChecked(False)
@@ -958,6 +1036,14 @@ def verifica(file_risultato):
         righe.append("driver: %s" % ", ".join(a["name"] for a in m.query_hostapis()))
         if sys.platform == "win32" and "asio" not in str(m._libname).lower():
             raise RuntimeError("PortAudio senza ASIO")
+        if sys.platform == "win32":
+            if not cattura.disponibile():
+                raise RuntimeError("manca %s nella cartella app" % cattura.NOME_EXE)
+            inf = cattura.info()
+            righe.append("vr_cattura info: %s" % inf)
+            if "non parte" in str(inf.get("errore", "")) or "non risponde" in str(
+                    inf.get("errore", "")):
+                raise RuntimeError("vr_cattura non funziona")
         righe.append("ok")
     except Exception as e:
         righe.append("errore: %s" % e)

@@ -152,3 +152,32 @@ def test_finestra_info(tmp_path, monkeypatch):
     assert temi == ["scuro"] and f.imp.get("tema") == "scuro"
     d.close()
     f.close()
+
+
+def test_sorgente_suono_del_computer(tmp_path, monkeypatch):
+    sys.path.insert(0, os.path.dirname(__file__))
+    import cattura
+    import bozze
+    import time
+    from test_cattura import FINTO
+    monkeypatch.setattr(cattura, "disponibile", lambda: True)
+    monkeypatch.setattr(cattura, "_comando", lambda *a: [sys.executable, FINTO] + list(a))
+    monkeypatch.setattr(cattura, "_SENZA_FINESTRA", 0)
+    app, f = _finestra(tmp_path, monkeypatch)
+    k = f.cb_sorgente.findData("sistema")
+    assert k > 0
+    f.cb_sorgente.setCurrentIndex(k)
+    assert f.btn_rec.isEnabled(), f.lbl_ingresso.text()
+    assert "suono del computer" in f.lbl_ingresso.text()
+    assert f.cb_frequenza.currentData() == 48000 and not f.cb_driver.isEnabled()
+    f.btn_rec.click()
+    time.sleep(0.4)
+    f.btn_rec.click()
+    el = bozze.elenco(str(tmp_path))
+    assert len(el) == 1 and el[0].dati["sorgente"] == "suono del computer"
+    assert el[0].dati["frequenza"] == 48000 and el[0].dati["durata"] > 0.2
+    assert not f.cb_driver.isEnabled()      # dopo la registrazione restano bloccati
+    assert f.imp.get("sorgente") == "sistema"
+    f.cb_sorgente.setCurrentIndex(0)
+    assert f.cb_driver.isEnabled()
+    f.close()
