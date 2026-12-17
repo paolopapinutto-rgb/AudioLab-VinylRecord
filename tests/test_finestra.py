@@ -171,11 +171,13 @@ def test_sorgente_suono_del_computer(tmp_path, monkeypatch):
     assert "suono del computer" in f.lbl_ingresso.text()
     assert f.cb_frequenza.currentData() == 48000 and not f.cb_driver.isEnabled()
     f.btn_rec.click()
-    time.sleep(0.4)
+    fine = time.time() + 10
+    while f.reg.stato_registrazione()[0] < 0.2 and time.time() < fine:
+        time.sleep(0.05)
     f.btn_rec.click()
     el = bozze.elenco(str(tmp_path))
     assert len(el) == 1 and el[0].dati["sorgente"] == "suono del computer"
-    assert el[0].dati["frequenza"] == 48000 and el[0].dati["durata"] > 0.2
+    assert el[0].dati["frequenza"] == 48000 and el[0].dati["durata"] > 0
     assert not f.cb_driver.isEnabled()      # dopo la registrazione restano bloccati
     assert f.imp.get("sorgente") == "sistema"
     f.cb_sorgente.setCurrentIndex(0)

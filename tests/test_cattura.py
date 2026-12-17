@@ -42,12 +42,14 @@ def test_registra_il_suono_del_computer(finto, tmp_path):
     reg.apri(None, "Suono del computer", [0, 1], 48000, fabbrica=cattura.StreamCattura)
     p = str(tmp_path / "s.wav")
     reg.avvia(p, "float32")
-    time.sleep(0.6)
+    fine = time.time() + 10          # i computer di prova lenti fanno partire tardi il finto
+    while reg.stato_registrazione()[0] < 0.3 and time.time() < fine:
+        time.sleep(0.05)
     picchi, clip = reg.leggi_livelli()
     assert np.allclose(picchi, 0.5, atol=0.01) and list(clip) == [0, 0]
     secondi = reg.ferma()
     reg.chiudi()
-    assert secondi > 0.2
+    assert secondi >= 0.3
     a, sr = wavlive.leggi(p)
     assert sr == 48000 and a.shape[1] == 2
     assert abs(np.sqrt(2) * a[:, 0].std() - 0.5) < 0.01
