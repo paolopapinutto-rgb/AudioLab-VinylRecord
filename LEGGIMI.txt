@@ -1,0 +1,26 @@
+AudioLab - VinylRecord
+======================
+
+Avvio: VinylRecord.exe
+
+Le registrazioni vanno in Documenti\AudioLab VinylRecord\Bozze (si può
+cambiare dal programma). Ogni registrazione è una cartella con il file
+registrazione.wav, già pronto mentre registri: non c'è niente da salvare.
+
+La cartella del programma ha due parti:
+- la BASE: VinylRecord.exe e la cartella _internal (Python, Qt, librerie
+  audio con ASIO). Si scarica una volta sola; cambia raramente.
+- l'APP: la cartella "app", con il codice del programma. Cambia a ogni
+  aggiornamento e pesa pochi KB.
+
+Aggiornare (solo app):
+1. Scarica VinylRecord_App.zip dalla pagina "Versione di sviluppo":
+   https://github.com/paolopapinutto-rgb/AudioLab-VinylRecord/releases/tag/sviluppo
+2. Chiudi VinylRecord.
+3. Estrai lo zip dentro questa cartella (quella con VinylRecord.exe),
+   sostituendo i file della cartella "app".
+
+Se la cartella "app" manca o è rovinata, il programma parte comunque con la
+copia interna della versione con cui è stata creata la base.
+
+Licenza: GPL-3.0 (vedi LICENSE.txt).

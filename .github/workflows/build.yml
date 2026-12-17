@@ -1,0 +1,125 @@
+name: Compila VinylRecord
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]          # un tag v1.0, v1.1… pubblica la release ufficiale
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # moduli del programma (cartella src): vanno anche dentro la base come copia interna
+  MODULI_APP: main tema impostazioni dispositivi registratore wavlive bozze vu
+  # parti di Qt che il programma non usa
+  ESCLUSI: >-
+    PySide6.QtNetwork PySide6.QtQml PySide6.QtQuick PySide6.QtQuickWidgets
+    PySide6.QtPdf PySide6.QtPdfWidgets PySide6.QtVirtualKeyboard PySide6.QtOpenGL
+    PySide6.QtOpenGLWidgets PySide6.QtSvg PySide6.QtSvgWidgets PySide6.QtDBus
+    PySide6.QtMultimedia PySide6.QtWebEngineCore PySide6.QtSql PySide6.QtTest PySide6.QtXml
+    PySide6.QtConcurrent PySide6.QtPrintSupport
+
+# una compilazione alla volta: una modifica nuova ferma quella in corso
+concurrency:
+  group: compila-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # librerie di sistema che servono a Qt (PySide6) e a PortAudio su Linux
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libportaudio2
+      - run: python -m pip install --upgrade pip pytest -r requirements.txt
+      - run: python -m pytest tests -q -rs -s
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+  windows:
+    name: Windows
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Librerie
+        run: python -m pip install --upgrade pip pyinstaller pytest -r requirements.txt
+
+      - name: Test su Windows
+        run: python -m pytest tests -q -rs -s
+
+      # base: exe di avvio con Python, Qt, librerie (PortAudio con ASIO) e una copia interna del programma
+      - name: Crea la base (cartella)
+        shell: bash
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --name VinylRecord \
+            --icon assets/icona/icona.ico \
+            --paths src $(for m in $MODULI_APP; do echo --hidden-import $m; done) \
+            --hidden-import sounddevice --collect-binaries _sounddevice_data \
+            $(for m in $ESCLUSI; do echo --exclude-module $m; done) \
+            base/avvio.py
+          python .github/scripts/alleggerisci.py dist/VinylRecord
+
+      # app: il codice del programma, nella cartella app accanto all'exe
+      - name: Aggiungi la cartella app
+        shell: bash
+        run: |
+          mkdir -p dist/VinylRecord/app
+          cp src/*.py src/*.png dist/VinylRecord/app/
+
+      - name: Prova dell'app compilata
+        shell: pwsh
+        run: |
+          $exe = "dist/VinylRecord/VinylRecord.exe"
+          Start-Process -FilePath $exe -ArgumentList "--verifica","verifica.txt" -Wait
+          Get-Content verifica.txt
+          if (-not (Select-String -Path verifica.txt -Pattern "^ok$" -Quiet)) { throw "Prova non riuscita" }
+          Start-Process -FilePath $exe -ArgumentList "--versione","versione.txt" -Wait
+          Get-Content versione.txt
+          if (-not (Select-String -Path versione.txt -Pattern "^origine cartella app$" -Quiet)) { throw "La cartella app non viene usata" }
+          # senza cartella app deve partire la copia interna
+          Move-Item dist/VinylRecord/app app_da_parte
+          Start-Process -FilePath $exe -ArgumentList "--versione","versione2.txt" -Wait
+          Get-Content versione2.txt
+          if (-not (Select-String -Path versione2.txt -Pattern "^origine interna$" -Quiet)) { throw "La copia interna non parte" }
+          Move-Item app_da_parte dist/VinylRecord/app
+          # la finestra si apre davvero (controlla che a Qt non manchi niente)
+          Start-Process -FilePath $exe -ArgumentList "--prova-finestra","finestra.txt","Finestra_Windows.png" -Wait
+          Get-Content finestra.txt
+          if (-not (Select-String -Path finestra.txt -Pattern "^ok$" -Quiet)) { throw "La finestra non si apre" }
+
+      - name: Pacchetti
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pacchetto | Out-Null
+          Copy-Item -Recurse dist/VinylRecord pacchetto/VinylRecord
+          Copy-Item LICENSE pacchetto/VinylRecord/LICENSE.txt
+          Copy-Item LEGGIMI.txt pacchetto/VinylRecord/LEGGIMI.txt
+          Compress-Archive -Path pacchetto/* -DestinationPath VinylRecord_Windows.zip -Force
+          # solo aggiornamento: la cartella app
+          Compress-Archive -Path dist/VinylRecord/app -DestinationPath VinylRecord_App.zip -Force
+          Get-Item VinylRecord_Windows.zip, VinylRecord_App.zip | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VinylRecord_Windows
+          path: |
+            VinylRecord_Windows.zip
+            VinylRecord_App.zip
+            Finestra_Windows.png
+          retention-days: 7
+
+      - name: Pubblica in "Versione di sviluppo"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/pubblica_sviluppo.sh VinylRecord_Windows.zip VinylRecord_App.zip

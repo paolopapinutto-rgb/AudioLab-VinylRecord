@@ -1,0 +1,753 @@
+"""AudioLab - VinylRecord: registrazione dei dischi in vinile.
+
+Passo 1: scelta di driver (ASIO / WASAPI) e scheda, indicatori di livello con
+spia di clip, registrazione in WAV 24 bit o 32 bit float scritta sul disco
+mentre si registra, bozze automatiche (niente "salva progetto").
+"""
+
+import os
+import shutil
+import sys
+
+os.environ.setdefault("SD_ENABLE_ASIO", "1")  # prima di importare sounddevice
+
+from PySide6.QtCore import Qt, QTimer, QUrl  # noqa: E402
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon  # noqa: E402
+from PySide6.QtWidgets import (  # noqa: E402
+    QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame,
+    QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMessageBox,
+    QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+
+import bozze  # noqa: E402
+import dispositivi  # noqa: E402
+import impostazioni  # noqa: E402
+import registratore  # noqa: E402
+import tema  # noqa: E402
+import wavlive  # noqa: E402
+from vu import Vu  # noqa: E402
+
+NOME_APP = "AudioLab - VinylRecord"
+VERSIONE = "0.1"
+BASE_MINIMA = 1  # versione minima della base (exe) necessaria a questo codice
+
+SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
+
+
+def _gb(byte):
+    if byte >= 1024 ** 3:
+        return ("%.2f GB" % (byte / 1024.0 ** 3)).replace(".", ",")
+    return ("%.0f MB" % (byte / 1024.0 ** 2))
+
+
+def _db_testo(db):
+    if db <= -59.9:
+        return "—"
+    return ("%.1f dB" % db).replace(".", ",").replace("-", "−")
+
+
+def _khz(f):
+    return ("%g kHz" % (f / 1000.0)).replace(".", ",")
+
+
+def _scheda(titolo):
+    riquadro = QFrame()
+    riquadro.setObjectName("scheda")
+    lay = QVBoxLayout(riquadro)
+    lay.setContentsMargins(18, 14, 18, 16)
+    lay.setSpacing(10)
+    if titolo:
+        t = QLabel(titolo)
+        t.setObjectName("sezione")
+        lay.addWidget(t)
+    return riquadro, lay
+
+
+def _etichetta(testo):
+    e = QLabel(testo)
+    e.setObjectName("etichetta")
+    return e
+
+
+class Finestra(QMainWindow):
+    def __init__(self, imp=None, reg=None):
+        super().__init__()
+        self.imp = imp or impostazioni.Impostazioni()
+        self.reg = reg or registratore.Registratore()
+        self.bozza = None             # bozza in registrazione
+        self._caricamento = False     # True mentre si riempiono gli elenchi
+        self.setWindowTitle(NOME_APP)
+        self.resize(940, 760)
+        self._costruisci()
+
+        self.timer_livelli = QTimer(self)
+        self.timer_livelli.timeout.connect(self._aggiorna_livelli)
+        self.timer_livelli.start(33)
+        self.timer_stato = QTimer(self)
+        self.timer_stato.timeout.connect(self._aggiorna_stato)
+        self.timer_stato.start(250)
+
+        self._recupera_all_avvio()
+        self.riempi_driver()
+        self.aggiorna_bozze()
+
+    # ------------------------------------------------------------ interfaccia
+    def _costruisci(self):
+        radice = QWidget()
+        radice.setObjectName("radice")
+        self.setCentralWidget(radice)
+        v = QVBoxLayout(radice)
+        v.setContentsMargins(22, 16, 22, 18)
+        v.setSpacing(14)
+
+        # intestazione
+        testa = QHBoxLayout()
+        nomi = QVBoxLayout()
+        nomi.setSpacing(0)
+        s = QLabel("AUDIOLAB")
+        s.setObjectName("sottotitolo")
+        t = QLabel("VinylRecord")
+        t.setObjectName("titolo")
+        nomi.addWidget(s)
+        nomi.addWidget(t)
+        testa.addLayout(nomi)
+        testa.addStretch(1)
+        base = os.environ.get("VINYLRECORD_BASE", "")
+        self.lbl_versione = QLabel("versione %s%s" % (VERSIONE, " · base " + base if base else ""))
+        self.lbl_versione.setObjectName("etichetta")
+        testa.addWidget(self.lbl_versione, 0, Qt.AlignTop)
+        v.addLayout(testa)
+
+        riga = QHBoxLayout()
+        riga.setSpacing(14)
+        riga.addWidget(self._crea_ingresso(), 3)
+        riga.addWidget(self._crea_registrazione(), 2)
+        v.addLayout(riga)
+        v.addWidget(self._crea_livelli())
+        v.addWidget(self._crea_bozze(), 1)
+
+    def _crea_ingresso(self):
+        riquadro, lay = _scheda("Ingresso")
+        g = QGridLayout()
+        g.setHorizontalSpacing(10)
+        g.setVerticalSpacing(8)
+        self.cb_driver = QComboBox()
+        self.cb_scheda = QComboBox()
+        self.cb_ingressi = QComboBox()
+        self.cb_frequenza = QComboBox()
+        for cb in (self.cb_driver, self.cb_scheda):
+            cb.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            cb.setMinimumContentsLength(18)
+        g.addWidget(_etichetta("Driver"), 0, 0)
+        g.addWidget(self.cb_driver, 0, 1, 1, 3)
+        g.addWidget(_etichetta("Scheda"), 1, 0)
+        g.addWidget(self.cb_scheda, 1, 1, 1, 3)
+        g.addWidget(_etichetta("Ingressi"), 2, 0)
+        g.addWidget(self.cb_ingressi, 2, 1)
+        g.addWidget(_etichetta("Frequenza"), 2, 2)
+        g.addWidget(self.cb_frequenza, 2, 3)
+
+        g.addWidget(_etichetta("Formato"), 3, 0)
+        seg = QHBoxLayout()
+        seg.setSpacing(0)
+        self.gruppo_formato = QButtonGroup(self)
+        self.btn_formato = {}
+        for k, (chiave, testo) in enumerate((("pcm24", "24 bit"), ("float32", "32 bit float"))):
+            b = QPushButton(testo)
+            b.setCheckable(True)
+            b.setObjectName("segmento")
+            b.setStyleSheet("border-top-left-radius: 8px; border-bottom-left-radius: 8px;"
+                            if k == 0 else
+                            "border-top-right-radius: 8px; border-bottom-right-radius: 8px;")
+            self.gruppo_formato.addButton(b)
+            self.btn_formato[chiave] = b
+            seg.addWidget(b)
+        seg.addStretch(1)
+        g.addLayout(seg, 3, 1, 1, 3)
+        lay.addLayout(g)
+        f = self.imp.get("formato")
+        self.btn_formato.get(f, self.btn_formato["pcm24"]).setChecked(True)
+        self.gruppo_formato.buttonClicked.connect(self._formato_cambiato)
+
+        sotto = QHBoxLayout()
+        self.chk_esclusivo = QCheckBox("WASAPI esclusivo (consigliato)")
+        self.chk_esclusivo.setChecked(self.imp.get("esclusivo"))
+        self.chk_esclusivo.setToolTip("Il programma usa la scheda da solo, senza il mixer di "
+                                      "Windows: niente ricampionamenti né effetti di sistema.")
+        sotto.addWidget(self.chk_esclusivo)
+        sotto.addStretch(1)
+        self.btn_riprova = QPushButton("Riprova")
+        self.btn_riprova.setObjectName("piccolo")
+        self.btn_riprova.setToolTip("Rilegge le schede e riapre l'ingresso")
+        sotto.addWidget(self.btn_riprova)
+        lay.addLayout(sotto)
+
+        self.lbl_ingresso = QLabel("")
+        self.lbl_ingresso.setWordWrap(True)
+        self.lbl_ingresso.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(self.lbl_ingresso)
+        lay.addStretch(1)
+
+        self.cb_driver.currentIndexChanged.connect(lambda *_: self._cambio("driver"))
+        self.cb_scheda.currentIndexChanged.connect(lambda *_: self._cambio("scheda"))
+        self.cb_ingressi.currentIndexChanged.connect(lambda *_: self._cambio("ingressi"))
+        self.cb_frequenza.currentIndexChanged.connect(lambda *_: self._cambio("frequenza"))
+        self.chk_esclusivo.toggled.connect(self._esclusivo_cambiato)
+        self.btn_riprova.clicked.connect(self.riempi_driver)
+        return riquadro
+
+    def _crea_registrazione(self):
+        riquadro, lay = _scheda("Registrazione")
+        self.ed_nome = QLineEdit()
+        self.ed_nome.setPlaceholderText("Nome (facoltativo), es. Artista - Album lato A")
+        self.ed_nome.setMaxLength(120)
+        lay.addWidget(self.ed_nome)
+        self.lbl_cronometro = QLabel("0:00:00")
+        self.lbl_cronometro.setObjectName("cronometro")
+        self.lbl_cronometro.setAlignment(Qt.AlignCenter)
+        lay.addWidget(self.lbl_cronometro)
+        self.btn_rec = QPushButton("●  Registra")
+        self.btn_rec.setObjectName("rec")
+        self.btn_rec.setCheckable(True)
+        self.btn_rec.setEnabled(False)
+        self.btn_rec.clicked.connect(self._premuto_rec)
+        lay.addWidget(self.btn_rec, 0, Qt.AlignHCenter)
+        self.lbl_info = QLabel("")
+        self.lbl_info.setObjectName("etichetta")
+        self.lbl_info.setAlignment(Qt.AlignCenter)
+        self.lbl_info.setWordWrap(True)
+        lay.addWidget(self.lbl_info)
+        lay.addStretch(1)
+        return riquadro
+
+    def _crea_livelli(self):
+        riquadro, lay = _scheda("Livelli")
+        self.vu = Vu(2)
+        self.vu.clip_azzerati.connect(self._clip_azzerati)
+        lay.addWidget(self.vu)
+        riga = QHBoxLayout()
+        self.lbl_massimi = QLabel("Picco massimo: —")
+        self.lbl_massimi.setObjectName("etichetta")
+        riga.addWidget(self.lbl_massimi)
+        riga.addStretch(1)
+        consiglio = QLabel("Ideale: picchi tra −6 e −3 dB, mai CLIP")
+        consiglio.setObjectName("etichetta")
+        riga.addWidget(consiglio)
+        b = QPushButton("Azzera")
+        b.setObjectName("piccolo")
+        b.setToolTip("Azzera il picco massimo e le spie CLIP")
+        b.clicked.connect(self._clip_azzerati_da_pulsante)
+        riga.addWidget(b)
+        lay.addLayout(riga)
+        return riquadro
+
+    def _crea_bozze(self):
+        riquadro, lay = _scheda("Bozze")
+        self.tabella = QTableWidget(0, 5)
+        self.tabella.setHorizontalHeaderLabels(["Data", "Nome", "Durata", "Formato", "Stato"])
+        self.tabella.verticalHeader().setVisible(False)
+        self.tabella.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.tabella.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.tabella.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.tabella.setAlternatingRowColors(True)
+        self.tabella.setShowGrid(False)
+        h = self.tabella.horizontalHeader()
+        h.setSectionResizeMode(QHeaderView.ResizeToContents)
+        h.setSectionResizeMode(1, QHeaderView.Stretch)
+        self.tabella.doubleClicked.connect(lambda *_: self._apri_cartella_bozza())
+        self.tabella.itemSelectionChanged.connect(self._selezione_bozze)
+        lay.addWidget(self.tabella, 1)
+
+        riga = QHBoxLayout()
+        self.lbl_cartella = QLabel("")
+        self.lbl_cartella.setObjectName("etichetta")
+        self.lbl_cartella.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        riga.addWidget(self.lbl_cartella, 1)
+        b_cartella = QPushButton("Cambia cartella…")
+        b_cartella.setObjectName("piccolo")
+        b_cartella.clicked.connect(self._cambia_cartella)
+        riga.addWidget(b_cartella)
+        self.btn_apri = QPushButton("Apri cartella")
+        self.btn_apri.setObjectName("piccolo")
+        self.btn_apri.clicked.connect(self._apri_cartella_bozza)
+        riga.addWidget(self.btn_apri)
+        self.btn_cestino = QPushButton("Sposta nel cestino")
+        self.btn_cestino.setObjectName("piccolo")
+        self.btn_cestino.clicked.connect(self._cestina_bozza)
+        riga.addWidget(self.btn_cestino)
+        lay.addLayout(riga)
+        self._selezione_bozze()
+        return riquadro
+
+    # ------------------------------------------------------------ elenchi
+    def riempi_driver(self):
+        if self.reg.registra:
+            return
+        self.reg.chiudi()
+        self._caricamento = True
+        self.cb_driver.clear()
+        errore = dispositivi.errore_libreria()
+        drv = dispositivi.elenco_driver()
+        for indice, nome, mostrato in drv:
+            self.cb_driver.addItem(mostrato, (indice, nome))
+        scelto = self._indice_salvato(self.cb_driver, self.imp.get("driver"), lambda d: d[1])
+        self.cb_driver.setCurrentIndex(scelto)
+        self._caricamento = False
+        if errore is not None:
+            self._mostra_ingresso("La libreria audio non si carica: %s" % errore, False)
+            self._svuota_da("scheda")
+            return
+        if not drv:
+            self._mostra_ingresso("Nessuna scheda audio con ingressi trovata. Collega la "
+                                  "scheda e premi Riprova.", False)
+            self._svuota_da("scheda")
+            return
+        self.riempi_schede()
+
+    def riempi_schede(self):
+        self.reg.chiudi()
+        self._caricamento = True
+        self.cb_scheda.clear()
+        d = self.cb_driver.currentData()
+        schede = dispositivi.elenco_schede(d[0]) if d else []
+        for s in schede:
+            self.cb_scheda.addItem(s["nome"], s)
+        self.cb_scheda.setCurrentIndex(
+            self._indice_salvato(self.cb_scheda, self.imp.get("scheda"), lambda s: s["nome"]))
+        self.chk_esclusivo.setVisible(bool(d) and d[1] == "Windows WASAPI")
+        self._caricamento = False
+        if not schede:
+            self._mostra_ingresso("Questo driver non ha schede con ingressi.", False)
+            self._svuota_da("ingressi")
+            return
+        self.riempi_ingressi()
+
+    def riempi_ingressi(self):
+        self.reg.chiudi()
+        self._caricamento = True
+        self.cb_ingressi.clear()
+        s = self.cb_scheda.currentData()
+        for testo, canali in dispositivi.coppie_ingressi(s["ingressi"] if s else 0):
+            self.cb_ingressi.addItem(testo, canali)
+        self.cb_ingressi.setCurrentIndex(
+            self._indice_salvato(self.cb_ingressi, self.imp.get("ingressi"), None))
+        self._caricamento = False
+        self.riempi_frequenze()
+
+    def riempi_frequenze(self):
+        self.reg.chiudi()
+        self._caricamento = True
+        self.cb_frequenza.clear()
+        d, s, canali = self._scelte()
+        possibili = []
+        if d and s and canali:
+            possibili = dispositivi.frequenze_possibili(s["indice"], d[1], canali,
+                                                        self.chk_esclusivo.isChecked())
+        # se il controllo non dice niente si mostrano tutte: l'apertura spiegherà l'errore
+        for f in possibili or dispositivi.FREQUENZE:
+            self.cb_frequenza.addItem(_khz(f), f)
+        voluta = self.imp.get("frequenza")
+        k = self.cb_frequenza.findData(voluta)
+        if k < 0:
+            k = self.cb_frequenza.findData(96000)
+        if k < 0:
+            k = self.cb_frequenza.count() - 1
+        self.cb_frequenza.setCurrentIndex(max(0, k))
+        self._caricamento = False
+        self.apri_ingresso()
+
+    def _indice_salvato(self, cb, valore, estrai):
+        for i in range(cb.count()):
+            dato = cb.itemData(i)
+            testo = estrai(dato) if estrai else cb.itemText(i)
+            if valore and testo == valore:
+                return i
+        return 0 if cb.count() else -1
+
+    def _svuota_da(self, livello):
+        ordine = ["scheda", "ingressi", "frequenza"]
+        cb = {"scheda": self.cb_scheda, "ingressi": self.cb_ingressi,
+              "frequenza": self.cb_frequenza}
+        self._caricamento = True
+        for n in ordine[ordine.index(livello):]:
+            cb[n].clear()
+        self._caricamento = False
+        self.btn_rec.setEnabled(False)
+        self.vu.spento()
+
+    def _scelte(self):
+        return (self.cb_driver.currentData(), self.cb_scheda.currentData(),
+                self.cb_ingressi.currentData())
+
+    def _cambio(self, cosa):
+        if self._caricamento or self.reg.registra:
+            return
+        if cosa == "driver":
+            self.riempi_schede()
+        elif cosa == "scheda":
+            self.riempi_ingressi()
+        elif cosa == "ingressi":
+            self.riempi_frequenze()
+        else:
+            self.apri_ingresso()
+
+    def _esclusivo_cambiato(self, valore):
+        self.imp.set("esclusivo", bool(valore))
+        if not self._caricamento and not self.reg.registra:
+            self.riempi_frequenze()
+
+    def _formato_cambiato(self, *_):
+        for chiave, b in self.btn_formato.items():
+            if b.isChecked():
+                self.imp.set("formato", chiave)
+
+    def formato(self):
+        for chiave, b in self.btn_formato.items():
+            if b.isChecked():
+                return chiave
+        return "pcm24"
+
+    # ------------------------------------------------------------ ingresso
+    def apri_ingresso(self):
+        if self.reg.registra:
+            return
+        d, s, canali = self._scelte()
+        f = self.cb_frequenza.currentData()
+        if not (d and s and canali and f):
+            self.btn_rec.setEnabled(False)
+            return
+        try:
+            self.reg.apri(s["indice"], d[1], canali, f, self.chk_esclusivo.isChecked())
+        except Exception as e:
+            self.btn_rec.setEnabled(False)
+            self.vu.spento()
+            self._mostra_ingresso(dispositivi.messaggio_errore(e, d[1], f), False)
+            return
+        self.imp.set("driver", d[1])
+        self.imp.set("scheda", s["nome"])
+        self.imp.set("ingressi", self.cb_ingressi.currentText())
+        self.imp.set("frequenza", int(f))
+        self.vu.imposta_canali(len(canali))
+        self.btn_rec.setEnabled(True)
+        self._mostra_ingresso("Ingresso aperto: %s · ingressi %s · %s" % (
+            self.cb_driver.currentText().replace(" (consigliato)", ""),
+            self.cb_ingressi.currentText(), _khz(f)), True)
+
+    def _mostra_ingresso(self, testo, ok):
+        self.lbl_ingresso.setObjectName("ok" if ok else "errore")
+        self.lbl_ingresso.setText(testo)
+        self.lbl_ingresso.style().unpolish(self.lbl_ingresso)
+        self.lbl_ingresso.style().polish(self.lbl_ingresso)
+
+    def _blocca_scelte(self, bloccate):
+        for w in (self.cb_driver, self.cb_scheda, self.cb_ingressi, self.cb_frequenza,
+                  self.chk_esclusivo, self.btn_riprova, self.ed_nome,
+                  *self.btn_formato.values()):
+            w.setEnabled(not bloccate)
+
+    # ------------------------------------------------------------ livelli
+    def _aggiorna_livelli(self):
+        if not self.reg.aperto:
+            return
+        p, c = self.reg.leggi_livelli()
+        if p is None:
+            return
+        self.vu.aggiorna(registratore.a_db(p), c > 0)
+
+    def _clip_azzerati(self):
+        self.reg.azzera_clip()
+        self.lbl_massimi.setText("Picco massimo: —")
+
+    def _clip_azzerati_da_pulsante(self):
+        self.vu.azzera_massimi()
+        self._clip_azzerati()
+
+    # ------------------------------------------------------------ registrazione
+    def _premuto_rec(self):
+        if self.reg.registra:
+            self.ferma_registrazione()
+        else:
+            self.avvia_registrazione()
+
+    def avvia_registrazione(self):
+        if not self.reg.aperto:
+            self.btn_rec.setChecked(False)
+            return
+        radice = self.imp.cartella()
+        try:
+            os.makedirs(radice, exist_ok=True)
+            libero = shutil.disk_usage(radice).free
+        except OSError as e:
+            self.btn_rec.setChecked(False)
+            QMessageBox.warning(self, NOME_APP, "Non riesco a usare la cartella:\n%s\n\n%s" %
+                                (radice, e))
+            return
+        if libero < SPAZIO_MINIMO:
+            r = QMessageBox.question(
+                self, NOME_APP, "Sul disco restano solo %s liberi. Registrare lo stesso?" %
+                _gb(libero), QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if r != QMessageBox.Yes:
+                self.btn_rec.setChecked(False)
+                return
+        d, s, _ = self._scelte()
+        cfg = self.reg.config
+        formato = self.formato()
+        try:
+            b = bozze.nuova(radice, self.ed_nome.text(), cfg["frequenza"], formato,
+                            cfg["n_canali"], s["nome"] if s else "", d[1] if d else "")
+            self.reg.avvia(b.wav, formato)
+        except OSError as e:
+            self.btn_rec.setChecked(False)
+            QMessageBox.warning(self, NOME_APP, "Non riesco a creare il file:\n%s" % e)
+            return
+        self.bozza = b
+        self.btn_rec.setChecked(True)
+        self.btn_rec.setText("■  Ferma")
+        self._blocca_scelte(True)
+        self.aggiorna_bozze()
+
+    def ferma_registrazione(self, messaggio=None):
+        secondi = self.reg.ferma() if self.reg.registra else None
+        b, self.bozza = self.bozza, None
+        if b is not None:
+            if secondi is None:
+                try:
+                    secondi = wavlive.leggi_info(b.wav)["frame"] / float(b.dati["frequenza"])
+                except (OSError, ValueError):
+                    secondi = 0.0
+            b.aggiorna(stato="completa", durata=round(secondi, 2))
+        self.btn_rec.setChecked(False)
+        self.btn_rec.setText("●  Registra")
+        self._blocca_scelte(False)
+        self.btn_rec.setEnabled(self.reg.aperto)
+        self.aggiorna_bozze()
+        if b is not None:
+            testo = "Salvata: %s (%s)" % (os.path.basename(b.cartella), bozze.durata_testo(secondi))
+            self.lbl_info.setText(testo + ("\n" + messaggio if messaggio else ""))
+
+    def _aggiorna_stato(self):
+        msg = self.reg.controlla()
+        if self.bozza is not None:
+            secondi, byte, attesa = self.reg.stato_registrazione()
+            if not self.reg.registra:
+                # fermata da sola (scheda scollegata, disco pieno, limite 4 GB)
+                self.ferma_registrazione(msg or self.reg.motivo_stop)
+                QMessageBox.warning(self, NOME_APP, msg or self.reg.motivo_stop or
+                                    "Registrazione fermata.")
+                msg = None
+            else:
+                self.lbl_cronometro.setText(bozze.durata_testo(secondi))
+                try:
+                    libero = _gb(shutil.disk_usage(self.bozza.cartella).free)
+                except OSError:
+                    libero = "?"
+                info = "%s · %s · spazio libero %s" % (
+                    wavlive.FORMATI[self.bozza.dati["formato"]][2], _gb(byte), libero)
+                if self.reg.dropout:
+                    info += " · interruzioni: %d" % self.reg.dropout
+                self.lbl_info.setText(info)
+        if msg:
+            self.btn_rec.setEnabled(False)
+            self.vu.spento()
+            self._mostra_ingresso(msg + " Ricollega la scheda e premi Riprova.", False)
+        if self.vu.massimo and any(m > -59.9 for m in self.vu.massimo):
+            nomi = ["L", "R"] if len(self.vu.massimo) == 2 else ["1"]
+            self.lbl_massimi.setText("Picco massimo: " + " · ".join(
+                "%s %s" % (n, _db_testo(m)) for n, m in zip(nomi, self.vu.massimo)))
+
+    # ------------------------------------------------------------ bozze
+    def _recupera_all_avvio(self):
+        try:
+            recuperate = bozze.recupera_interrotte(self.imp.cartella())
+        except OSError:
+            recuperate = []
+        if recuperate:
+            nomi = "\n".join("• %s (%s)" % (os.path.basename(b.cartella),
+                                           bozze.durata_testo(b.dati.get("durata")))
+                             for b in recuperate)
+            QTimer.singleShot(300, lambda: QMessageBox.information(
+                self, NOME_APP, "Il programma si era chiuso mentre registrava. "
+                "Ho recuperato:\n\n%s" % nomi))
+
+    def aggiorna_bozze(self):
+        radice = self.imp.cartella()
+        self.lbl_cartella.setText(bozze.cartella_bozze(radice))
+        elenco = bozze.elenco(radice)
+        self.tabella.setRowCount(len(elenco))
+        for r, b in enumerate(elenco):
+            d = b.dati
+            data = d.get("creata", "").replace("T", " ")[:16]
+            stato = bozze.STATI.get(b.stato, b.stato)
+            if self.bozza is not None and os.path.normcase(b.cartella) == \
+                    os.path.normcase(self.bozza.cartella):
+                stato = "● in registrazione"
+            valori = [data, b.nome or "—", bozze.durata_testo(d.get("durata")),
+                      bozze.formato_testo(d), stato]
+            for c, testo in enumerate(valori):
+                it = QTableWidgetItem(testo)
+                if c == 0:
+                    it.setData(Qt.UserRole, b.cartella)
+                self.tabella.setItem(r, c, it)
+        self._selezione_bozze()
+
+    def _bozza_selezionata(self):
+        righe = self.tabella.selectionModel().selectedRows() if self.tabella.selectionModel() \
+            else []
+        if not righe:
+            return None
+        it = self.tabella.item(righe[0].row(), 0)
+        return it.data(Qt.UserRole) if it else None
+
+    def _selezione_bozze(self):
+        c = self._bozza_selezionata()
+        in_uso = c is not None and self.bozza is not None and \
+            os.path.normcase(c) == os.path.normcase(self.bozza.cartella)
+        self.btn_apri.setEnabled(c is not None)
+        self.btn_cestino.setEnabled(c is not None and not in_uso)
+
+    def _apri_cartella_bozza(self):
+        c = self._bozza_selezionata()
+        if c and os.path.isdir(c):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(c))
+
+    def _cestina_bozza(self):
+        from PySide6.QtCore import QFile
+        c = self._bozza_selezionata()
+        if not c or (self.bozza is not None and os.path.normcase(c) ==
+                     os.path.normcase(self.bozza.cartella)):
+            return
+        r = QMessageBox.question(self, NOME_APP, "Spostare nel cestino la bozza\n«%s»?\n\n"
+                                 "Potrai recuperarla dal cestino." % os.path.basename(c),
+                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if r != QMessageBox.Yes:
+            return
+        if not QFile.moveToTrash(c):
+            QMessageBox.warning(self, NOME_APP, "Non riesco a spostarla nel cestino. "
+                                "Puoi cancellarla a mano da Esplora file.")
+        self.aggiorna_bozze()
+
+    def _cambia_cartella(self):
+        if self.reg.registra:
+            return
+        c = QFileDialog.getExistingDirectory(self, "Cartella di VinylRecord",
+                                             self.imp.cartella())
+        if c:
+            self.imp.set("cartella", c)
+            self.aggiorna_bozze()
+
+    # ------------------------------------------------------------ chiusura
+    def closeEvent(self, ev):
+        if self.reg.registra:
+            r = QMessageBox.question(self, NOME_APP, "Stai registrando.\n"
+                                     "Fermare la registrazione e chiudere?",
+                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if r != QMessageBox.Yes:
+                ev.ignore()
+                return
+            self.ferma_registrazione()
+        self.timer_livelli.stop()
+        self.timer_stato.stop()
+        self.reg.chiudi()
+        ev.accept()
+
+
+# ---------------------------------------------------------------- prove
+def verifica(file_risultato):
+    """Prova senza finestra (per la compilazione automatica): scrive, rilegge e
+    ripara WAV nei due formati, poi controlla che la libreria audio con ASIO
+    si carichi."""
+    import tempfile
+    import numpy as np
+    righe = []
+    try:
+        sr = 96000
+        t = np.arange(sr) / sr
+        a = np.stack([0.5 * np.sin(2 * np.pi * 440 * t)] * 2, axis=1).astype(np.float32)
+        cartella = tempfile.mkdtemp()
+        for formato in wavlive.FORMATI:
+            p = os.path.join(cartella, "prova_%s.wav" % formato)
+            w = wavlive.WavLive(p, sr, 2, formato)
+            for k in range(0, sr, 512):
+                w.scrivi(a[k:k + 512])
+            w.chiudi()
+            b, _ = wavlive.leggi(p)
+            errore = float(np.max(np.abs(b - a)))
+            righe.append("%s: %d campioni, errore max %.2g" % (formato, len(b), errore))
+            if len(b) != sr or errore > 1e-6:
+                raise RuntimeError("WAV %s sbagliato" % formato)
+            with open(p, "r+b") as f:     # intestazione "rotta" come dopo un crash
+                f.seek(4)
+                f.write(b"\0\0\0\0")
+            if wavlive.ripara(p) != sr:
+                raise RuntimeError("riparazione %s non riuscita" % formato)
+        m = dispositivi.sd()
+        if m is None:
+            raise RuntimeError("sounddevice: %s" % dispositivi.errore_libreria())
+        righe.append("sounddevice %s, PortAudio: %s" % (m.__version__, m._libname))
+        righe.append("driver: %s" % ", ".join(a["name"] for a in m.query_hostapis()))
+        if sys.platform == "win32" and "asio" not in str(m._libname).lower():
+            raise RuntimeError("PortAudio senza ASIO")
+        righe.append("ok")
+    except Exception as e:
+        righe.append("errore: %s" % e)
+    with open(file_risultato, "w", encoding="utf-8") as f:
+        f.write("\n".join(righe) + "\n")
+
+
+def prova_finestra(file_risultato, file_immagine=None):
+    """Prova della finestra (per la compilazione automatica): la crea, la mostra
+    per un attimo e ne salva un'immagine."""
+    app = QApplication.instance() or QApplication(sys.argv)
+    tema.applica(app)
+    f = Finestra()
+    f.show()
+    for _ in range(20):
+        app.processEvents()
+    if file_immagine:
+        f.grab().save(file_immagine)
+    f.close()
+    with open(file_risultato, "w", encoding="utf-8") as out:
+        out.write("finestra %dx%d\nok\n" % (f.width(), f.height()))
+
+
+def icona_programma():
+    """Icona della finestra (file icona_*.png accanto a questo file)."""
+    cartella = os.path.dirname(os.path.abspath(__file__))
+    icona = QIcon()
+    for s in (16, 32, 48, 256):
+        f = os.path.join(cartella, "icona_%d.png" % s)
+        if os.path.isfile(f):
+            icona.addFile(f)
+    return icona
+
+
+def main():
+    if len(sys.argv) >= 3 and sys.argv[1] == "--verifica":
+        verifica(sys.argv[2])
+        return
+    if len(sys.argv) >= 3 and sys.argv[1] == "--prova-finestra":
+        prova_finestra(sys.argv[2], sys.argv[3] if len(sys.argv) >= 4 else None)
+        return
+    app = QApplication.instance() or QApplication(sys.argv)
+    app.setApplicationName(NOME_APP)
+    icona = icona_programma()
+    if not icona.isNull():
+        app.setWindowIcon(icona)
+    tema.applica(app, impostazioni.Impostazioni().get("tema"))
+    f = Finestra()
+
+    def cambio_tema(*_):
+        if f.imp.get("tema") == "auto":
+            tema.applica(app, "auto")
+            f.update()
+
+    try:
+        QGuiApplication.styleHints().colorSchemeChanged.connect(cambio_tema)
+    except Exception:
+        pass
+    f.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,52 @@
+# AudioLab - VinylRecord
+
+Registrazione dei dischi in vinile, stabile e senza "progetti" da salvare.
+
+Fa parte di AudioLab insieme ad [AudioOptimizer](https://github.com/paolopapinutto-rgb/AudioLab-AudioOptimizer), che si occupa del restauro e del suono.
+
+## Passo 1 (versione 0.1)
+
+- **Driver ASIO** (consigliato) e **WASAPI esclusivo**, oltre a DirectSound e MME per compatibilità
+- Scelta della scheda, della coppia di ingressi (1-2, 3-4…) e della frequenza (44,1 – 192 kHz): il programma propone solo le frequenze che la scheda accetta
+- Se l'ingresso non si apre il programma non si blocca: spiega il motivo in italiano (scheda occupata da un altro programma, frequenza non accettata, scheda scollegata…) e si riprova con un clic
+- **Indicatori di livello** con tenuta del picco, picco massimo e spie **CLIP**
+- Registrazione in **WAV 24 bit** o **32 bit float**, scritta sul disco mentre si registra: anche se il programma o il computer si spengono di colpo, l'audio registrato fin lì resta
+- La scrittura su disco è separata dall'audio (coda e thread a parte) e le eventuali interruzioni del driver vengono contate e mostrate
+- **Bozze automatiche**: ogni registrazione è una cartella con il WAV e un file `bozza.json`; niente "salva progetto". Le registrazioni rimaste a metà vengono riparate al successivo avvio
+
+Cartella predefinita: `Documenti\AudioLab VinylRecord\Bozze`
+
+## Prossimi passi
+
+2. Esportazione: master 24 / 32 bit float e copia 16 bit / 44,1 kHz con dither
+3. Divisione dei brani con la forma d'onda
+4. Tag e copertina da Discogs
+5. De-click (lo stesso di AudioOptimizer), facoltativo
+6. Pulsante per aprire la bozza in AudioOptimizer
+
+## Piattaforme
+
+- Windows (exe), compilato automaticamente con GitHub Actions
+
+## Tecnologie
+
+- Python 3, PySide6 (interfaccia), numpy
+- sounddevice / PortAudio, nella versione con ASIO inclusa nel pacchetto per Windows
+
+## Base e app
+
+Come AudioOptimizer, il programma compilato è diviso in due parti:
+
+- **base** (`base/avvio.py`, numero in `BASE_VERSIONE`): l'exe con Python, Qt, librerie e una copia interna del programma. Si scarica una volta sola.
+- **app** (`src/`, versione in `VERSIONE`): il codice del programma, nella cartella `app` accanto all'exe. Gli aggiornamenti normali sono solo questa cartella (`VinylRecord_App.zip`).
+
+## Avvio dal codice sorgente
+
+```
+pip install -r requirements.txt
+python src/main.py
+```
+
+## Licenza
+
+GPL-3.0
