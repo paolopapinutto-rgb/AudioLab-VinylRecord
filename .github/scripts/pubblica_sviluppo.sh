@@ -48,7 +48,7 @@ URL="https://github.com/$REPO/releases/download/$TAG"
 NOTE="Ultima versione compilata dal ramo main: **App $VERSIONE**, richiede **base $BASE_MINIMA** (commit $BREVE, $QUANDO).
 
 **Hai già la base $BASE_MINIMA o più nuova?** (la vedi in alto a destra nel programma: «versione … · base …»)
-Scarica solo [VinylRecord_App.zip]($URL/VinylRecord_App.zip) (pochi KB) ed estrailo dentro la cartella VinylRecord, sostituendo i file della cartella app.
+Scarica solo [VinylRecord_App.zip]($URL/VinylRecord_App.zip) (meno di 1 MB) ed estrailo dentro la cartella VinylRecord, sostituendo i file della cartella app.
 
 **Prima installazione o base più vecchia:** scarica il pacchetto completo (contiene la base $BASE e l'app $VERSIONE):
 - Windows: [VinylRecord_Windows.zip]($URL/VinylRecord_Windows.zip)
@@ -56,6 +56,8 @@ Scarica solo [VinylRecord_App.zip]($URL/VinylRecord_App.zip) (pochi KB) ed estra
 - Mac Apple Silicon (M1, M2…): VinylRecord_Mac_AppleSilicon.zip, se presente qui sotto (si compila su richiesta)
 
 L'aggiornamento VinylRecord_App.zip è lo stesso per Windows e Mac.
+
+Guida all'uso: [Guida_VinylRecord.pdf]($URL/Guida_VinylRecord.pdf)
 
 Versione di prova, aggiornata automaticamente a ogni modifica. Non è una versione ufficiale."
 

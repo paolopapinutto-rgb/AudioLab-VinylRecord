@@ -80,7 +80,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist/VinylRecord/app
-          cp src/*.py src/*.png dist/VinylRecord/app/
+          cp src/*.py src/*.png src/*.pdf dist/VinylRecord/app/
 
       - name: Prova dell'app compilata
         shell: pwsh
@@ -110,6 +110,7 @@ jobs:
           Copy-Item -Recurse dist/VinylRecord pacchetto/VinylRecord
           Copy-Item LICENSE pacchetto/VinylRecord/LICENSE.txt
           Copy-Item LEGGIMI.txt pacchetto/VinylRecord/LEGGIMI.txt
+          Copy-Item src/Guida_VinylRecord.pdf pacchetto/VinylRecord/Guida_VinylRecord.pdf
           Compress-Archive -Path pacchetto/* -DestinationPath VinylRecord_Windows.zip -Force
           # solo aggiornamento: la cartella app
           Compress-Archive -Path dist/VinylRecord/app -DestinationPath VinylRecord_App.zip -Force
@@ -128,7 +129,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/pubblica_sviluppo.sh VinylRecord_Windows.zip VinylRecord_App.zip
+        run: bash .github/scripts/pubblica_sviluppo.sh VinylRecord_Windows.zip VinylRecord_App.zip src/Guida_VinylRecord.pdf
 
   mac:
     name: Mac ${{ matrix.label }}
@@ -197,7 +198,8 @@ jobs:
         run: |
           mkdir -p pacchetto/VinylRecord/app
           ditto dist/VinylRecord.app pacchetto/VinylRecord/VinylRecord.app
-          cp src/*.py src/*.png pacchetto/VinylRecord/app/
+          cp src/*.py src/*.png src/*.pdf pacchetto/VinylRecord/app/
+          cp src/Guida_VinylRecord.pdf pacchetto/VinylRecord/
           cp LEGGIMI_Mac.txt pacchetto/VinylRecord/LEGGIMI.txt
           cp LICENSE pacchetto/VinylRecord/LICENSE.txt
 

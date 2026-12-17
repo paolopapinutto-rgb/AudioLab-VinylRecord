@@ -56,6 +56,15 @@ pip install -r requirements.txt
 python src/main.py
 ```
 
+## Guida
+
+Guida all'uso in PDF: `src/Guida_VinylRecord.pdf` (inclusa nei pacchetti e nella release). Si rigenera con:
+
+```
+QT_QPA_PLATFORM=offscreen python strumenti/guida/immagini.py /tmp/guida_img
+python strumenti/guida/crea_guida.py /tmp/guida_img src/Guida_VinylRecord.pdf
+```
+
 ## Licenza
 
 GPL-3.0

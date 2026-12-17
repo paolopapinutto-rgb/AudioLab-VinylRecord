@@ -1,6 +1,8 @@
 AudioLab - VinylRecord (Mac)
 ============================
 
+Guida completa, con le immagini: Guida_VinylRecord.pdf (in questa cartella).
+
 Installazione:
 1. Estrai lo zip: ottieni la cartella "VinylRecord".
 2. Spostala col Finder dove vuoi tenerla (per esempio in Applicazioni o in
@@ -36,7 +38,7 @@ La cartella VinylRecord ha due parti:
 - la BASE: VinylRecord.app (Python, Qt, librerie audio). Si scarica una
   volta sola; cambia raramente.
 - l'APP: la cartella "app", accanto ad VinylRecord.app, con il codice del
-  programma. Cambia a ogni aggiornamento e pesa pochi KB.
+  programma. Cambia a ogni aggiornamento e pesa meno di 1 MB.
 
 Aggiornare (solo app):
 1. Scarica VinylRecord_App.zip dalla pagina "Versione di sviluppo":
