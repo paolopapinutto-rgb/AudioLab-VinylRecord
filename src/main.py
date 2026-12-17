@@ -20,7 +20,7 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame,
     QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMessageBox,
-    QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+    QPushButton, QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 import aggiorna  # noqa: E402
 import bozze  # noqa: E402
@@ -36,7 +36,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.3.1"
+VERSIONE = "0.3.2"
 BASE_MINIMA = 2  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -110,7 +110,9 @@ class Finestra(QMainWindow):
         self.lavoro_aggiorna = None
         self._caricamento = False     # True mentre si riempiono gli elenchi
         self.setWindowTitle(NOME_APP)
-        self.resize(940, 760)
+        schermo = QGuiApplication.primaryScreen()
+        alto = schermo.availableGeometry().height() if schermo else 900
+        self.resize(960, max(560, min(900, alto - 40)))
         self._costruisci()
 
         self.timer_livelli = QTimer(self)
@@ -130,7 +132,15 @@ class Finestra(QMainWindow):
     def _costruisci(self):
         radice = QWidget()
         radice.setObjectName("radice")
-        self.setCentralWidget(radice)
+        # tutto dentro un'area scorrevole: sugli schermi bassi (768 pixel) la finestra
+        # può essere più piccola del contenuto, che scorre invece di schiacciarsi
+        self.scorrimento = QScrollArea()
+        self.scorrimento.setObjectName("radice")
+        self.scorrimento.setWidgetResizable(True)
+        self.scorrimento.setFrameShape(QFrame.NoFrame)
+        self.scorrimento.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scorrimento.setWidget(radice)
+        self.setCentralWidget(self.scorrimento)
         v = QVBoxLayout(radice)
         v.setContentsMargins(22, 16, 22, 18)
         v.setSpacing(14)
@@ -236,6 +246,11 @@ class Finestra(QMainWindow):
         seg.addStretch(1)
         g.addLayout(seg, 4, 1, 1, 3)
         lay.addLayout(g)
+        # i menu non si schiacciano mai (con un messaggio lungo sotto, Qt toglieva
+        # altezza ai menu invece di allungare il riquadro)
+        for w in (self.cb_sorgente, self.cb_driver, self.cb_scheda, self.cb_ingressi,
+                  self.cb_frequenza, *self.btn_formato.values()):
+            w.setMinimumHeight(w.sizeHint().height())
         f = self.imp.get("formato")
         self.btn_formato.get(f, self.btn_formato["pcm24"]).setChecked(True)
         self.gruppo_formato.buttonClicked.connect(self._formato_cambiato)
@@ -643,6 +658,23 @@ class Finestra(QMainWindow):
         self.lbl_ingresso.setText(testo)
         self.lbl_ingresso.style().unpolish(self.lbl_ingresso)
         self.lbl_ingresso.style().polish(self.lbl_ingresso)
+        self._adatta_messaggio()
+
+    def _adatta_messaggio(self):
+        """Il messaggio sotto l'Ingresso va a capo: Qt non conta quell'altezza nella misura
+        minima del contenuto, quindi la si imposta a mano (se la finestra è bassa il
+        contenuto scorre, così niente si sovrappone)."""
+        lbl = self.lbl_ingresso
+        larghezza = lbl.width() if lbl.width() > 50 else 480
+        h = lbl.heightForWidth(larghezza) if lbl.text() else 0
+        if lbl.minimumHeight() != max(0, h):
+            lbl.setMinimumHeight(max(0, h))
+
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        if hasattr(self, "lbl_ingresso"):
+            self._adatta_messaggio()
 
     def _blocca_scelte(self, bloccate):
         for w in (self.cb_sorgente, self.btn_app, self.cb_driver, self.cb_scheda, self.cb_ingressi,
