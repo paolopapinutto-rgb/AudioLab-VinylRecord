@@ -1,4 +1,4 @@
-# AudioLab - VinylRecord 0.2.2
+# AudioLab - VinylRecord 0.2.3
 
 Registrazione dei dischi in vinile, stabile e senza "progetti" da salvare: l'audio viene scritto sul disco mentre registri. Fa parte di AudioLab insieme ad AudioOptimizer, che si occupa del restauro e del suono.
 
@@ -30,10 +30,16 @@ Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M
 
 Le registrazioni vanno in `Documenti/AudioLab VinylRecord` (si può cambiare dal programma).
 
+## Novità della 0.2.3
+
+- Pulsante **Aggiorna** in alto a destra: controlla su GitHub se c'è una versione nuova e la installa con un clic (solo la cartella app, meno di 1 MB), poi riavvia il programma. Facoltativo il controllo silenzioso all'avvio. Da questa versione in poi non serve più scaricare gli aggiornamenti a mano.
+- Pulsante **Informazioni** in alto a destra: versione e base, **Apri la guida (PDF)**, pagina su GitHub, crediti e licenza.
+- Scheda **Impostazioni**: tema automatico, chiaro o scuro (utile sui Mac con macOS 10.15, dove l'automatico resta chiaro) il controllo degli aggiornamenti all'avvio e le cartelle di bozze ed esportazioni.
+- Guida aggiornata.
+
 ## Novità della 0.2.2
 
-- **Guida all'uso in PDF** (installazione, collegamento del giradischi, livelli, registrazione, bozze, esportazione, problemi e soluzioni), anche dentro i pacchetti.
-
-- Finita un'esportazione, **Chiudi** diventa il pulsante principale; "Esporta di nuovo" si accende solo se cambi formato, copia CD o cartella (niente più doppioni con "(2)" nel nome).
+- **Guida all'uso in PDF**, anche dentro i pacchetti.
+- Finita un'esportazione, **Chiudi** diventa il pulsante principale; "Esporta di nuovo" si accende solo se cambi qualcosa.
 
 Licenza GPL-3.0.

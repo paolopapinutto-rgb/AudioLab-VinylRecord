@@ -18,7 +18,8 @@ BASE_VERSIONE = 2
 LINK_COMPLETO = ("https://github.com/paolopapinutto-rgb/AudioLab-VinylRecord/"
                  "releases/tag/sviluppo")
 MODULI_APP = ("main", "tema", "impostazioni", "dispositivi", "registratore", "wavlive", "bozze",
-              "vu", "esporta", "finestra_esporta")
+              "vu", "esporta", "finestra_esporta", "finestra_info",
+              "aggiorna")
 
 sys.dont_write_bytecode = True
 

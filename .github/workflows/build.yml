@@ -17,7 +17,7 @@ permissions:
 
 env:
   # moduli del programma (cartella src): vanno anche dentro la base come copia interna
-  MODULI_APP: main tema impostazioni dispositivi registratore wavlive bozze vu esporta finestra_esporta
+  MODULI_APP: main tema impostazioni dispositivi registratore wavlive bozze vu esporta finestra_esporta finestra_info aggiorna
   # parti di Qt che il programma non usa
   ESCLUSI: >-
     PySide6.QtNetwork PySide6.QtQml PySide6.QtQuick PySide6.QtQuickWidgets

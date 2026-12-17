@@ -131,3 +131,24 @@ def test_pausa_e_scarta(tmp_path, monkeypatch):
     assert not f.btn_pausa.isEnabled()
     assert bozze.elenco(str(tmp_path)) == []
     f.close()
+
+
+def test_finestra_info(tmp_path, monkeypatch):
+    import finestra_info
+    from PySide6.QtGui import QDesktopServices
+    aperti = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda u: aperti.append(u.toString()))
+    app, f = _finestra(tmp_path, monkeypatch)
+    assert f.btn_info.text().endswith("Informazioni")
+    d = finestra_info.FinestraInfo(f, main.VERSIONE, "2", f.imp)
+    assert d.btn_guida.isEnabled()                   # la guida PDF è accanto al programma
+    d.btn_guida.click()
+    assert aperti and aperti[0].endswith("Guida_VinylRecord.pdf")
+    temi = []
+    d.tema_cambiato.connect(temi.append)
+    for b in d.gruppo_tema.buttons():
+        if b.property("chiave") == "scuro":
+            b.click()
+    assert temi == ["scuro"] and f.imp.get("tema") == "scuro"
+    d.close()
+    f.close()

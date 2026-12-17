@@ -151,6 +151,10 @@ def contenuto():
     ))
     s.append(immagine("finestra.png", didascalia="La finestra di VinylRecord: ingresso, registrazione, "
                                                  "livelli e bozze."))
+    s.append(P("In alto a destra: <b>Aggiorna</b> controlla su GitHub se c'è una versione nuova e la "
+               "installa (capitolo 2); <b>Informazioni</b> mostra versione e base, apre questa guida, e "
+               "nella scheda <b>Impostazioni</b> permette di scegliere il tema (automatico, chiaro o scuro) "
+               "e il controllo degli aggiornamenti all'avvio."))
 
     # --- 2 ---
     s.append(PageBreak())
@@ -178,11 +182,18 @@ def contenuto():
         "nella finestra la cartella VinylRecord e premi Invio.",
     ))
     s.append(P("Aggiornare", "h2"))
+    s.append(P("Premi <b>Aggiorna</b> in alto a destra: il programma controlla su GitHub se c'è una "
+               "versione nuova e, se gli dici di sì, scarica e installa la cartella <b>app</b> (meno di "
+               "1 MB), poi si riavvia. La versione di prima resta come <b>app_precedente</b>. Se nelle "
+               "impostazioni è attivo il controllo all'avvio, quando c'è una novità il pulsante diventa "
+               "«Aggiorna ●». Non si installa mai niente senza chiedertelo."))
     s.append(P("Il programma è fatto di due parti: la <b>base</b> (l'exe o l'app, con Python e le "
                "librerie) e la cartella <b>app</b> (il codice). In alto a destra leggi «versione … · base …». "
-               "Se la base non cambia basta scaricare <b>VinylRecord_App.zip</b> (meno di 1 MB), chiudere il "
-               "programma ed estrarlo nella cartella di VinylRecord sostituendo la cartella app. Vale per "
-               "Windows e Mac."))
+               "Se una versione nuova richiede una base più recente, Aggiorna te lo dice e ti dà il link "
+               "al pacchetto completo da scaricare."))
+    s.append(nota("Su Mac l'aggiornamento funziona solo se la cartella VinylRecord è stata spostata col "
+                  "Finder prima del primo avvio; altrimenti macOS fa girare l'app da una copia in sola "
+                  "lettura e Aggiorna spiega come sistemare."))
 
     # --- 3 ---
     s.append(PageBreak())
@@ -332,6 +343,8 @@ def contenuto():
         ["Mac: «l'app è danneggiata»", "Comando xattr nel Terminale (capitolo 2)."],
         ["Interruzioni durante la registrazione", "Chiudi altri programmi, usa ASIO, aumenta il buffer "
                                                   "della scheda."],
+        ["Aggiorna non trova GitHub", "Controlla la connessione; oppure scarica VinylRecord_App.zip a "
+                                      "mano dalla pagina Releases."],
     ], [58 * mm, LARGH - 58 * mm]))
 
     # --- 10 ---

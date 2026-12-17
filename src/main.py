@@ -4,6 +4,7 @@ Passo 1: scelta di driver (ASIO / WASAPI) e scheda, indicatori di livello con
 spia di clip, registrazione in WAV 24 bit o 32 bit float scritta sul disco
 mentre si registra, bozze automatiche (niente "salva progetto").
 Passo 2: esportazione del master e della copia CD 16 bit / 44,1 kHz con dither.
+Informazioni (guida PDF, tema) e Aggiorna (scarica la cartella app da GitHub).
 Pausa (stesso file, dissolvenza di 10 ms contro i clic) e Scarta (nel cestino).
 """
 
@@ -13,17 +14,19 @@ import sys
 
 os.environ.setdefault("SD_ENABLE_ASIO", "1")  # prima di importare sounddevice
 
-from PySide6.QtCore import Qt, QTimer, QUrl  # noqa: E402
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal  # noqa: E402
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame,
     QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMessageBox,
     QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+import aggiorna  # noqa: E402
 import bozze  # noqa: E402
 import dispositivi  # noqa: E402
 import esporta  # noqa: E402
 import finestra_esporta  # noqa: E402
+import finestra_info  # noqa: E402
 import impostazioni  # noqa: E402
 import registratore  # noqa: E402
 import tema  # noqa: E402
@@ -31,7 +34,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.2.2"
+VERSIONE = "0.2.3"
 BASE_MINIMA = 2  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -51,6 +54,29 @@ def _db_testo(db):
 
 def _khz(f):
     return ("%g kHz" % (f / 1000.0)).replace(".", ",")
+
+
+class Lavoro(QObject):
+    """Esegue una funzione in un thread separato; il risultato arriva con un segnale."""
+
+    finito = Signal(object)
+    errore = Signal(str)
+
+    def __init__(self, funzione, *args):
+        super().__init__()
+        self.funzione, self.args = funzione, args
+
+    def avvia(self):
+        import threading
+        threading.Thread(target=self._gira, daemon=True).start()
+
+    def _gira(self):
+        try:
+            r = self.funzione(*self.args)
+        except Exception as e:  # mostrato all'utente
+            self.errore.emit(str(e))
+        else:
+            self.finito.emit(r)
 
 
 def _scheda(titolo):
@@ -78,6 +104,8 @@ class Finestra(QMainWindow):
         self.imp = imp or impostazioni.Impostazioni()
         self.reg = reg or registratore.Registratore()
         self.bozza = None             # bozza in registrazione
+        self._riavvia = False
+        self.lavoro_aggiorna = None
         self._caricamento = False     # True mentre si riempiono gli elenchi
         self.setWindowTitle(NOME_APP)
         self.resize(940, 760)
@@ -93,6 +121,8 @@ class Finestra(QMainWindow):
         self._recupera_all_avvio()
         self.riempi_driver()
         self.aggiorna_bozze()
+        if self.imp.get("controlla_aggiornamenti") and aggiorna.cartella_programma():
+            QTimer.singleShot(2500, self._controllo_silenzioso)
 
     # ------------------------------------------------------------ interfaccia
     def _costruisci(self):
@@ -118,7 +148,23 @@ class Finestra(QMainWindow):
         base = os.environ.get("VINYLRECORD_BASE", "")
         self.lbl_versione = QLabel("versione %s%s" % (VERSIONE, " · base " + base if base else ""))
         self.lbl_versione.setObjectName("etichetta")
-        testa.addWidget(self.lbl_versione, 0, Qt.AlignTop)
+        lato = QVBoxLayout()
+        lato.setSpacing(6)
+        lato.addWidget(self.lbl_versione, 0, Qt.AlignRight)
+        pulsanti = QHBoxLayout()
+        pulsanti.setSpacing(8)
+        self.btn_aggiorna = QPushButton("Aggiorna")
+        self.btn_aggiorna.setObjectName("piccolo")
+        self.btn_aggiorna.setToolTip("Controlla se c'è una versione nuova e la installa")
+        self.btn_aggiorna.clicked.connect(self.controlla_aggiornamenti)
+        pulsanti.addWidget(self.btn_aggiorna)
+        self.btn_info = QPushButton("ⓘ  Informazioni")
+        self.btn_info.setObjectName("piccolo")
+        self.btn_info.setToolTip("Versione, guida PDF, crediti e impostazioni")
+        self.btn_info.clicked.connect(lambda: self.mostra_info())
+        pulsanti.addWidget(self.btn_info)
+        lato.addLayout(pulsanti)
+        testa.addLayout(lato)
         v.addLayout(testa)
 
         riga = QHBoxLayout()
@@ -745,8 +791,112 @@ class Finestra(QMainWindow):
             self.imp.set("cartella", c)
             self.aggiorna_bozze()
 
+    # ------------------------------------------------------------ aggiornamenti
+    def _base_installata(self):
+        try:
+            return int(os.environ.get("VINYLRECORD_BASE", "0") or 0)
+        except ValueError:
+            return 0
+
+    def _controllo_silenzioso(self):
+        lav = Lavoro(aggiorna.controlla)
+        lav.finito.connect(self._esito_silenzioso)
+        self.lavoro_controllo = lav
+        lav.avvia()
+
+    def _esito_silenzioso(self, info):
+        if aggiorna.versione_tupla(info["versione"]) > aggiorna.versione_tupla(VERSIONE) \
+                and self.lavoro_aggiorna is None:
+            self.btn_aggiorna.setText("Aggiorna ●")
+            self.btn_aggiorna.setToolTip("È disponibile la versione %s" % info["versione"])
+
+    def controlla_aggiornamenti(self):
+        if self.reg.registra:
+            QMessageBox.information(self, NOME_APP, "Ferma la registrazione prima di aggiornare.")
+            return
+        self.btn_aggiorna.setEnabled(False)
+        self.btn_aggiorna.setText("Controllo…")
+        lav = Lavoro(aggiorna.controlla)
+        lav.finito.connect(self._esito_controllo)
+        lav.errore.connect(self._errore_aggiornamento)
+        self.lavoro_aggiorna = lav
+        lav.avvia()
+
+    def _fine_aggiornamento(self):
+        self.lavoro_aggiorna = None
+        self.btn_aggiorna.setEnabled(True)
+        self.btn_aggiorna.setText("Aggiorna")
+
+    def _errore_aggiornamento(self, messaggio):
+        self._fine_aggiornamento()
+        QMessageBox.warning(self, NOME_APP, messaggio)
+
+    def _esito_controllo(self, info):
+        self._fine_aggiornamento()
+        nuova = info["versione"]
+        if aggiorna.versione_tupla(nuova) <= aggiorna.versione_tupla(VERSIONE):
+            QMessageBox.information(self, NOME_APP, "Hai già l'ultima versione (%s)." % VERSIONE)
+            return
+        base = self._base_installata()
+        cartella = aggiorna.cartella_programma()
+        if cartella is None:
+            QMessageBox.information(self, NOME_APP, "È disponibile la versione %s.\n"
+                                    "Stai usando il programma dal codice sorgente: "
+                                    "aggiorna con git." % nuova)
+            return
+        if info["base_minima"] > base:
+            box = QMessageBox(self)
+            box.setWindowTitle(NOME_APP)
+            box.setTextFormat(Qt.RichText)
+            box.setText("È disponibile la versione <b>%s</b>, che richiede la <b>base %d</b> "
+                        "(hai la base %d).<br><br>Scarica il pacchetto completo dalla pagina:<br>"
+                        "<a href='%s'>%s</a>" % (nuova, info["base_minima"], base,
+                                                 aggiorna.URL_PAGINA, aggiorna.URL_PAGINA))
+            box.exec()
+            return
+        problema = aggiorna.problema_cartella(cartella)
+        if problema:   # prima di scaricare: inutile scaricare se non si può installare
+            QMessageBox.warning(self, NOME_APP, "È disponibile la versione %s, ma non si può "
+                                "installare qui.\n\n%s" % (nuova, problema))
+            return
+        r = QMessageBox.question(self, NOME_APP, "È disponibile la versione %s (tu hai la %s).\n\n"
+                                 "Scaricarla e installarla adesso? È meno di 1 MB." % (nuova, VERSIONE))
+        if r != QMessageBox.Yes:
+            return
+        self.btn_aggiorna.setEnabled(False)
+        self.btn_aggiorna.setText("Installo…")
+        lav = Lavoro(aggiorna.scarica_e_installa, info["url_zip"], cartella)
+        lav.finito.connect(self._installato)
+        lav.errore.connect(self._errore_aggiornamento)
+        self.lavoro_aggiorna = lav
+        lav.avvia()
+
+    def _installato(self, versione):
+        self._fine_aggiornamento()
+        r = QMessageBox.question(self, NOME_APP, "Versione %s installata.\n\n"
+                                 "Riavviare adesso il programma per usarla?" % versione)
+        if r == QMessageBox.Yes:
+            self._riavvia = True
+            self.close()
+
+    # ------------------------------------------------------------ informazioni
+    def mostra_info(self, scheda=0):
+        cartella = os.path.dirname(os.path.abspath(__file__))
+        d = finestra_info.FinestraInfo(self, VERSIONE, os.environ.get("VINYLRECORD_BASE", ""),
+                                       self.imp, os.path.join(cartella, "icona_256.png"), scheda)
+        d.tema_cambiato.connect(self._cambia_tema)
+        d.exec()
+        self.aggiorna_bozze()
+
+    def _cambia_tema(self, scelta):
+        app = QApplication.instance()
+        if app is not None:
+            tema.applica(app, scelta)
+        self.update()
+
     # ------------------------------------------------------------ chiusura
     def closeEvent(self, ev):
+        riavvia, self._riavvia = self._riavvia, False
         if self.reg.registra:
             r = QMessageBox.question(self, NOME_APP, "Stai registrando.\n"
                                      "Fermare la registrazione e chiudere?",
@@ -758,6 +908,9 @@ class Finestra(QMainWindow):
         self.timer_livelli.stop()
         self.timer_stato.stop()
         self.reg.chiudi()
+        if riavvia:
+            from PySide6.QtCore import QProcess
+            QProcess.startDetached(sys.executable, [])
         ev.accept()
 
 

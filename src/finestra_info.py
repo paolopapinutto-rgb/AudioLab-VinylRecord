@@ -1,0 +1,200 @@
+"""Finestra Informazioni (versione, guida PDF, crediti, licenza) e Impostazioni (tema, cartelle)."""
+
+import os
+
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QPixmap
+from PySide6.QtWidgets import (
+    QButtonGroup, QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton,
+    QTabWidget, QVBoxLayout, QWidget,
+)
+
+URL_GITHUB = "https://github.com/paolopapinutto-rgb/AudioLab-VinylRecord"
+NOME_GUIDA = "Guida_VinylRecord.pdf"
+
+CREDITI = [
+    ("Qt / PySide6", "interfaccia", "LGPL", "https://www.qt.io/qt-for-python"),
+    ("NumPy", "calcolo", "BSD", "https://numpy.org"),
+    ("SciPy", "ricampionamento della copia CD", "BSD", "https://scipy.org"),
+    ("sounddevice", "ingressi audio", "MIT", "https://python-sounddevice.readthedocs.io"),
+    ("PortAudio", "driver ASIO, WASAPI, Core Audio", "MIT", "https://www.portaudio.com"),
+]
+
+
+def percorso_guida():
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), NOME_GUIDA)
+    return p if os.path.isfile(p) else None
+
+
+def apri_guida():
+    p = percorso_guida()
+    if p:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(p))
+    return p is not None
+
+
+def _label(testo, nome=None, a_capo=True):
+    l = QLabel(testo)
+    if nome:
+        l.setObjectName(nome)
+    l.setWordWrap(a_capo)
+    return l
+
+
+def _separatore():
+    f = QFrame()
+    f.setObjectName("separatore")
+    f.setFixedHeight(1)
+    return f
+
+
+class FinestraInfo(QDialog):
+    """Due schede: Informazioni e Impostazioni."""
+
+    tema_cambiato = Signal(str)
+
+    def __init__(self, parent, versione, base, impostazioni, icona_png=None, scheda=0):
+        super().__init__(parent)
+        self.setWindowTitle("VinylRecord · Informazioni")
+        # misura fissa minima: con i testi a capo Qt calcolerebbe un'altezza troppo bassa
+        self.setMinimumSize(600, 660)
+        self.imp = impostazioni
+        schede = QTabWidget()
+        schede.setDocumentMode(True)
+        schede.addTab(self._informazioni(versione, base, icona_png), "Informazioni")
+        schede.addTab(self._impostazioni(), "Impostazioni")
+        schede.setCurrentIndex(scheda)
+        chiudi = QPushButton("Chiudi")
+        chiudi.setObjectName("primario")
+        chiudi.clicked.connect(self.accept)
+        basso = QHBoxLayout()
+        basso.addStretch(1)
+        basso.addWidget(chiudi)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 16, 20, 16)
+        lay.addWidget(schede, 1)
+        lay.addLayout(basso)
+
+    # ------------------------------------------------------------------
+    def _informazioni(self, versione, base, icona_png):
+        testa = QHBoxLayout()
+        if icona_png and os.path.isfile(icona_png):
+            img = QLabel()
+            img.setPixmap(QPixmap(icona_png).scaled(72, 72, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            testa.addWidget(img)
+            testa.addSpacing(12)
+        nomi = QVBoxLayout()
+        nomi.setSpacing(2)
+        nomi.addWidget(_label("AUDIOLAB", "sottotitolo"))
+        nomi.addWidget(_label("VinylRecord", "titolo"))
+        testo_v = "Versione %s" % versione
+        if base:
+            testo_v += "  ·  base %s" % base
+        nomi.addWidget(_label(testo_v, "etichetta"))
+        testa.addLayout(nomi, 1)
+
+        descr = _label("Registrazione dei dischi in vinile, stabile e senza progetti da salvare: "
+                       "l'audio viene scritto sul disco mentre registri. Poi esporti il master e la "
+                       "copia CD. Per il restauro e il suono c'è AudioOptimizer.")
+
+        self.btn_guida = QPushButton("Apri la guida (PDF)")
+        self.btn_guida.setObjectName("primario")
+        self.btn_guida.clicked.connect(apri_guida)
+        if not percorso_guida():
+            self.btn_guida.setEnabled(False)
+            self.btn_guida.setToolTip("La guida arriva con un prossimo aggiornamento")
+        btn_github = QPushButton("Pagina su GitHub")
+        btn_github.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(URL_GITHUB)))
+        pulsanti = QHBoxLayout()
+        pulsanti.addWidget(self.btn_guida)
+        pulsanti.addWidget(btn_github)
+        pulsanti.addStretch(1)
+
+        import tema
+        col = tema.colori()["accento"]
+        crediti = "<br>".join(
+            "<b>%s</b> — %s · %s · <a style='color:%s; text-decoration:none' href='%s'>sito</a>"
+            % (n, a, l, col, u) for n, a, l, u in CREDITI)
+        lbl_crediti = _label(crediti)
+        lbl_crediti.setTextFormat(Qt.RichText)
+        lbl_crediti.setOpenExternalLinks(True)
+        lbl_crediti.setObjectName("crediti")
+
+        licenza = _label("Licenza GPL-3.0. Puoi usare, studiare, modificare e ridistribuire il programma; "
+                         "chi distribuisce versioni modificate deve pubblicarne anche il codice. "
+                         "ASIO è un marchio di Steinberg Media Technologies GmbH.",
+                         "etichetta")
+
+        lay = QVBoxLayout()
+        lay.setContentsMargins(4, 14, 4, 6)
+        lay.setSpacing(12)
+        lay.addLayout(testa)
+        lay.addWidget(descr)
+        lay.addLayout(pulsanti)
+        lay.addWidget(_separatore())
+        lay.addWidget(_label("Realizzato con", "sezione"))
+        lay.addWidget(lbl_crediti)
+        lay.addWidget(_separatore())
+        lay.addWidget(licenza)
+        lay.addStretch(1)
+        w = QWidget()
+        w.setLayout(lay)
+        return w
+
+    # ------------------------------------------------------------------
+    def _impostazioni(self):
+        imp = self.imp
+        lay = QVBoxLayout()
+        lay.setContentsMargins(4, 14, 4, 6)
+        lay.setSpacing(10)
+
+        lay.addWidget(_label("Aspetto", "sezione"))
+        lay.addWidget(_label("TEMA", "etichetta"))
+        self.gruppo_tema = QButtonGroup(self)
+        riga = QHBoxLayout()
+        riga.setSpacing(0)
+        voci = [("auto", "Automatico"), ("chiaro", "Chiaro"), ("scuro", "Scuro")]
+        for i, (k, t) in enumerate(voci):
+            b = QPushButton(t)
+            b.setCheckable(True)
+            b.setObjectName("segmento")
+            b.setProperty("chiave", k)
+            if i == 0:
+                b.setStyleSheet("border-top-left-radius: 8px; border-bottom-left-radius: 8px;")
+            if i == len(voci) - 1:
+                b.setStyleSheet("border-top-right-radius: 8px; border-bottom-right-radius: 8px;")
+            b.setChecked(imp.get("tema") == k)
+            self.gruppo_tema.addButton(b)
+            riga.addWidget(b, 1)
+        lay.addLayout(riga)
+        lay.addWidget(_label("Automatico segue l'impostazione chiaro/scuro del sistema (sui Mac "
+                             "con macOS 10.15 resta chiaro: scegli Scuro a mano).", "etichetta"))
+        self.gruppo_tema.buttonClicked.connect(self._tema)
+
+        lay.addWidget(_separatore())
+        lay.addWidget(_label("Aggiornamenti", "sezione"))
+        self.chk_aggiorna = QCheckBox("Controlla gli aggiornamenti all'avvio (si collega a GitHub)")
+        self.chk_aggiorna.setChecked(imp.get("controlla_aggiornamenti"))
+        self.chk_aggiorna.toggled.connect(lambda v: imp.set("controlla_aggiornamenti", bool(v)))
+        lay.addWidget(self.chk_aggiorna)
+        lay.addWidget(_label("Se c'è una versione nuova, il pulsante Aggiorna in alto si segna con "
+                             "un pallino. Non si installa niente senza chiedertelo.", "etichetta"))
+
+        lay.addWidget(_separatore())
+        lay.addWidget(_label("Cartelle", "sezione"))
+        lay.addWidget(_label("Bozze: %s" % os.path.join(imp.cartella(), "Bozze"), "etichetta"))
+        lay.addWidget(_label("Esportati: %s" % imp.cartella_esporta(), "etichetta"))
+        lay.addWidget(_label("Si cambiano con «Cambia cartella…» sotto le bozze e nella finestra "
+                             "Esporta.", "etichetta"))
+        lay.addWidget(_separatore())
+        lay.addWidget(_label("Le impostazioni restano sul tuo computer (registro di Windows o "
+                             "preferenze del Mac).", "etichetta"))
+        lay.addStretch(1)
+        w = QWidget()
+        w.setLayout(lay)
+        return w
+
+    def _tema(self, b):
+        k = b.property("chiave")
+        self.imp.set("tema", k)
+        self.tema_cambiato.emit(k)

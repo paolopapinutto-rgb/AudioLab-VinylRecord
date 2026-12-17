@@ -149,4 +149,10 @@ d.avvia()
 d.aspetta(120)
 salva(d, "esporta_fatto.png")
 d.close()
+
+import finestra_info  # noqa: E402
+i = finestra_info.FinestraInfo(f, main.VERSIONE, "2", imp, os.path.join(SRC, "icona_256.png"))
+i.show()
+salva(i, "informazioni.png")
+i.close()
 f.close()
