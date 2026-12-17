@@ -1,6 +1,6 @@
-# AudioLab - VinylRecord 0.2.3
+# AudioLab - VinylRecord 0.3.1
 
-Registrazione dei dischi in vinile, stabile e senza "progetti" da salvare: l'audio viene scritto sul disco mentre registri. Fa parte di AudioLab insieme ad AudioOptimizer, che si occupa del restauro e del suono.
+Registrazione dei dischi in vinile (e, su Windows, del suono del computer o di una singola app), stabile e senza "progetti" da salvare: l'audio viene scritto sul disco mentre registri. Fa parte di AudioLab insieme ad AudioOptimizer, che si occupa del restauro e del suono.
 
 ## Scarica
 
@@ -20,6 +20,7 @@ Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M
 
 ## Cosa fa
 
+- **Sorgente:** scheda audio (giradischi e apparecchi collegati agli ingressi); su Windows anche **suono del computer** (Windows 10 e 11) e **singola app**, per esempio Spotify o il browser (Windows 11).
 - **Driver:** ASIO (consigliato) e WASAPI esclusivo su Windows, Core Audio su Mac; scelta della scheda, della coppia di ingressi e della frequenza (44,1 – 192 kHz), con le sole frequenze che la scheda accetta.
 - **Stabile:** se il driver non si apre il programma non si blocca e spiega il motivo in italiano (scheda occupata da un altro programma, frequenza non accettata, scheda scollegata…), con il pulsante Riprova. Se la scheda si scollega mentre registri, quanto registrato resta salvato.
 - **Livelli:** indicatori con tenuta del picco, picco massimo e spie CLIP.
@@ -29,6 +30,14 @@ Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M
 - **Esporta:** master in 24 bit o 32 bit float alla frequenza della registrazione (copia identica al bit se il formato è lo stesso) e **copia CD 16 bit / 44,1 kHz** con ricampionamento di alta qualità (piatto fino a circa 20 kHz, oltre 100 dB di attenuazione sopra 22,05 kHz) e dither TPDF.
 
 Le registrazioni vanno in `Documenti/AudioLab VinylRecord` (si può cambiare dal programma).
+
+## Novità della 0.3 e 0.3.1
+
+- Menu **Sorgente** nel riquadro Ingresso.
+- **Suono del computer (tutto)** su Windows 10 e 11: registra quello che esce dalle casse o dalle cuffie predefinite, in digitale (di solito 48 kHz); le pause del lettore diventano silenzio nel file.
+- **Singole app** su Windows 11: nell'elenco compaiono le app che usano l'audio (con un pulsante per aggiornarlo); scegliendone una si registra solo il suo audio, senza notifiche né altre app. Su Windows 10 il menu lo segnala.
+- La cattura la fa il piccolo programma `vr_cattura.exe` nella cartella app: la base resta la 2, l'aggiornamento arriva con il pulsante **Aggiorna**.
+- Guida PDF con il nuovo capitolo «Registrare dal computer».
 
 ## Novità della 0.2.3
 

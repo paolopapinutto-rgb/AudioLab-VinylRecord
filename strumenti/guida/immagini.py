@@ -5,6 +5,7 @@ Uso (dalla cartella del progetto):
     QT_QPA_PLATFORM=offscreen python strumenti/guida/immagini.py CARTELLA_IMMAGINI
 """
 
+import json
 import os
 import shutil
 import sys
@@ -23,6 +24,7 @@ from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import bozze  # noqa: E402
+import cattura  # noqa: E402
 import dispositivi  # noqa: E402
 import finestra_esporta  # noqa: E402
 import impostazioni  # noqa: E402
@@ -82,6 +84,15 @@ dispositivi.frequenze_possibili = lambda *a: [44100, 48000, 88200, 96000, 176400
 segnale = musica(20)
 reg = registratore.Registratore(lambda **p: SchedaFinta(segnale, **p))
 
+# sorgenti di Windows simulate: suono del computer e app
+cattura.disponibile = lambda: True
+cattura.info = lambda tempo=8: {"ok": True, "rate": 48000, "dispositivo": "Altoparlanti (Realtek)"}
+cattura.sessioni = lambda tempo=8: {"ok": True, "per_app": True, "app": [
+    {"pid": 4242, "nome": "Spotify", "exe": "Spotify.exe", "attiva": True},
+    {"pid": 77, "nome": "Google Chrome", "exe": "chrome.exe", "attiva": False}]}
+cattura.StreamCattura = lambda **p: SchedaFinta(segnale, **p)
+cattura.fabbrica_app = lambda pid: (lambda **p: SchedaFinta(segnale, **p))
+
 tema.scuro_di_sistema = lambda: False
 app = QApplication([])
 tema.applica(app, "chiaro")
@@ -109,9 +120,23 @@ def aspetta(secondi):
         time.sleep(0.02)
 
 
+RIQUADRI = {}
+
+
 def salva(widget, nome):
     aspetta(0.3)
     widget.grab().save(os.path.join(USCITA, nome))
+    # posizione dei riquadri (per i ritagli nella guida)
+    from PySide6.QtWidgets import QFrame, QLabel
+    r = {}
+    for fr in widget.findChildren(QFrame, "scheda"):
+        titolo = [x.text() for x in fr.findChildren(QLabel, "sezione")]
+        if titolo and fr.isVisible():
+            p = fr.mapTo(widget, fr.rect().topLeft())
+            r[titolo[0]] = [p.x() - 2, p.y() - 2, p.x() + fr.width() + 2, p.y() + fr.height() + 2]
+    RIQUADRI[nome] = r
+    with open(os.path.join(USCITA, "riquadri.json"), "w") as f:
+        json.dump(RIQUADRI, f, indent=1)
     print("immagine:", nome)
 
 
@@ -134,6 +159,14 @@ aspetta(1.0)
 f.btn_rec.click()
 aspetta(0.5)
 salva(f, "bozze.png")
+
+# sorgente: una singola app (Windows 11)
+k = f.cb_sorgente.findData("app:spotify.exe")
+f.cb_sorgente.setCurrentIndex(k)
+aspetta(1.5)
+salva(f, "sorgente_app.png")
+f.cb_sorgente.setCurrentIndex(0)
+aspetta(1.0)
 
 # errore del driver, come lo vede l'utente
 f._mostra_ingresso(dispositivi.messaggio_errore(

@@ -94,6 +94,13 @@ def immagine(nome, larghezza=LARGH, didascalia=None, ritaglio=None, semplice=Fal
     return KeepTogether(el)
 
 
+def riquadro(nome, sezione):
+    """Ritaglio di un riquadro della finestra (posizioni salvate da immagini.py)."""
+    import json
+    with open(os.path.join(IMMAGINI, "riquadri.json")) as f:
+        return tuple(json.load(f)[nome][sezione])
+
+
 def tabella(righe, colonne):
     dati = [[Paragraph(c, st["cella_b" if i == 0 else "cella"]) for c in r] for i, r in enumerate(righe)]
     t = Table(dati, colWidths=colonne)
@@ -148,6 +155,7 @@ def contenuto():
         "Il file viene scritto <b>mentre registri</b>: se il computer si spegne, l'audio resta.",
         "<b>Pausa</b>, <b>Scarta</b> e <b>bozze automatiche</b>: niente «salva progetto».",
         "<b>Esporta</b> il master e la <b>copia CD 16 bit / 44,1 kHz</b> con dither.",
+        "Su Windows registra anche il <b>suono del computer</b> o una <b>singola app</b> (capitolo 7).",
     ))
     s.append(immagine("finestra.png", didascalia="La finestra di VinylRecord: ingresso, registrazione, "
                                                  "livelli e bozze."))
@@ -221,11 +229,14 @@ def contenuto():
     ))
 
     # --- 4 ---
-    s.append(P("4. Ingresso: driver, scheda, frequenza, formato", "h1"))
-    s.append(immagine("finestra.png", ritaglio=(20, 68, 552, 376), larghezza=LARGH * 0.75,
+    s.append(P("4. Ingresso: sorgente, driver, scheda, frequenza, formato", "h1"))
+    s.append(immagine("finestra.png", ritaglio=riquadro("finestra.png", "Ingresso"), larghezza=LARGH * 0.75,
                       didascalia="Il riquadro Ingresso."))
     s.append(tabella([
         ["Voce", "Cosa scegliere"],
+        ["Sorgente", "<b>Scheda audio (ingressi)</b> per il giradischi e gli altri apparecchi collegati "
+                     "alla scheda. Su Windows anche <b>Suono del computer</b> e le singole <b>app</b>: "
+                     "vedi capitolo 7."],
         ["Driver", "<b>ASIO</b> se la scheda ha il suo driver ASIO (è il più stabile). Altrimenti "
                    "<b>WASAPI</b> con «esclusivo» acceso. DirectSound e MME solo se gli altri non vanno. "
                    "Su Mac c'è solo Core Audio."],
@@ -240,13 +251,13 @@ def contenuto():
     ], [26 * mm, LARGH - 26 * mm]))
     s.append(P("Quando l'ingresso è pronto compare la scritta verde «Ingresso aperto». Se qualcosa non va, "
                "il programma non si blocca: scrive in rosso il motivo e cosa fare; poi premi <b>Riprova</b>."))
-    s.append(immagine("errore.png", ritaglio=(20, 68, 552, 462), larghezza=LARGH * 0.75,
+    s.append(immagine("errore.png", ritaglio=riquadro("errore.png", "Ingresso"), larghezza=LARGH * 0.75,
                       didascalia="Esempio: la scheda è occupata da un altro programma."))
 
     # --- 5 ---
     s.append(PageBreak())
     s.append(P("5. Livelli", "h1"))
-    s.append(immagine("registrazione.png", ritaglio=(20, 388, 920, 578),
+    s.append(immagine("registrazione.png", ritaglio=riquadro("registrazione.png", "Livelli"),
                       didascalia="Gli indicatori di livello, con il segno del picco e le spie CLIP."))
     s.extend(punti(
         "Le barre mostrano i <b>picchi</b> in dBFS: verde fino a −12, arancione fino a −3, rosso sopra.",
@@ -264,7 +275,7 @@ def contenuto():
 
     # --- 6 ---
     s.append(P("6. Registrare", "h1"))
-    s.append(immagine("pausa.png", ritaglio=(566, 70, 918, 374), larghezza=LARGH * 0.55,
+    s.append(immagine("pausa.png", ritaglio=riquadro("pausa.png", "Registrazione"), larghezza=LARGH * 0.55,
                       didascalia="Il riquadro Registrazione, in pausa."))
     s.extend(punti(
         "Scrivi un <b>nome</b> (facoltativo), per esempio «Artista - Album lato A». Senza nome la "
@@ -288,8 +299,41 @@ def contenuto():
 
     # --- 7 ---
     s.append(PageBreak())
-    s.append(P("7. Bozze", "h1"))
-    s.append(immagine("bozze.png", ritaglio=(20, 592, 920, 882),
+    s.append(P("7. Registrare dal computer", "h1"))
+    s.append(P("Oltre al giradischi, VinylRecord può registrare quello che suona sul computer: una radio "
+               "in streaming, un brano da YouTube, un'app di musica. Si sceglie nel menu <b>Sorgente</b> "
+               "del riquadro Ingresso."))
+    s.append(immagine("sorgente_app.png", ritaglio=riquadro("sorgente_app.png", "Ingresso"),
+                      larghezza=LARGH * 0.75, didascalia="Sorgente: una singola app (Windows 11)."))
+    s.append(tabella([
+        ["Sorgente", "Cosa registra"],
+        ["Suono del computer (tutto)", "Tutto quello che esce dagli altoparlanti o dalle cuffie "
+                                       "predefiniti, notifiche comprese. Windows 10 e 11."],
+        ["App: …", "Solo l'audio di quell'app (e dei suoi processi): notifiche, suoni di Windows e altre "
+                   "app restano fuori. <b>Solo Windows 11.</b> Su Windows 10 il menu lo segnala."],
+    ], [50 * mm, LARGH - 50 * mm]))
+    s.extend(punti(
+        "Nell'elenco compaiono le app che hanno l'audio aperto, prima quelle che stanno suonando; le altre "
+        "hanno «(ferma)». Se un'app non c'è, falla partire e premi il pulsante con la freccia circolare accanto al menu, che aggiorna l'elenco.",
+        "La registrazione è digitale, senza passare da convertitori, alla frequenza di Windows (di solito "
+        "48 kHz). Driver, scheda e frequenza non si scelgono.",
+        "Il livello dipende dal volume dell'app (e, per «Suono del computer», anche da quello di Windows): "
+        "tieni i picchi sotto 0 dB come al solito. Con 32 bit float non si taglia mai dentro il programma.",
+        "Le pause del lettore diventano silenzio nel file, non pezzi mancanti.",
+        "Pausa, Scarta, bozze ed Esporta funzionano come per il giradischi. Il programma ricorda l'app "
+        "scelta per la volta dopo.",
+    ))
+    s.append(nota("<b>Su Mac</b> per ora c'è solo «Scheda audio». Per registrare il suono del computer si "
+                  "può installare il driver gratuito <b>BlackHole</b> (funziona anche su Catalina) e "
+                  "sceglierlo come scheda; per continuare a sentire, in Configurazione MIDI Audio si crea un "
+                  "«dispositivo a uscita multipla» con BlackHole e le casse."))
+    s.append(P("Molti servizi di streaming non permettono, nelle loro condizioni d'uso, di registrare la "
+               "musica: usa questa funzione per le cose tue o per uso personale."))
+
+    # --- 8 ---
+    s.append(PageBreak())
+    s.append(P("8. Bozze", "h1"))
+    s.append(immagine("bozze.png", ritaglio=riquadro("bozze.png", "Bozze"),
                       didascalia="L'elenco delle bozze."))
     s.append(P("Ogni registrazione è una <b>bozza</b>: una cartella in "
                "<b>Documenti/AudioLab VinylRecord/Bozze</b> con il file <b>registrazione.wav</b> e un piccolo "
@@ -299,14 +343,14 @@ def contenuto():
         ["Pulsante", "Cosa fa"],
         ["Cambia cartella…", "Sceglie dove tenere bozze ed esportazioni (per esempio un disco esterno)."],
         ["Apri cartella", "Apre la cartella della bozza scelta (anche con doppio clic sulla riga)."],
-        ["Esporta…", "Crea i file finali (capitolo 8)."],
+        ["Esporta…", "Crea i file finali (capitolo 9)."],
         ["Sposta nel cestino", "Toglie la bozza dall'elenco; si recupera dal cestino."],
     ], [38 * mm, LARGH - 38 * mm]))
     s.append(P("Stati: <b>completa</b>, <b>in registrazione</b>, <b>recuperata dopo chiusura improvvisa</b>, "
                "<b>file rovinato</b> (raro: il WAV non si può leggere)."))
 
-    # --- 8 ---
-    s.append(P("8. Esportare", "h1"))
+    # --- 9 ---
+    s.append(P("9. Esportare", "h1"))
     s.append(immagine("esporta_fatto.png", larghezza=LARGH * 0.7,
                       didascalia="La finestra Esporta, a lavoro finito."))
     s.extend(punti(
@@ -325,9 +369,9 @@ def contenuto():
     s.append(nota("Per togliere clic e crepitii, dividere i brani o sistemare il suono, apri il master in "
                   "<b>AudioOptimizer</b>."))
 
-    # --- 9 ---
+    # --- 10 ---
     s.append(PageBreak())
-    s.append(P("9. Problemi e soluzioni", "h1"))
+    s.append(P("10. Problemi e soluzioni", "h1"))
     s.append(tabella([
         ["Problema", "Cosa fare"],
         ["«La scheda è occupata»", "Chiudi Traktor, VirtualDJ, il pannello ASIO o altri programmi audio e "
@@ -343,16 +387,22 @@ def contenuto():
         ["Mac: «l'app è danneggiata»", "Comando xattr nel Terminale (capitolo 2)."],
         ["Interruzioni durante la registrazione", "Chiudi altri programmi, usa ASIO, aumenta il buffer "
                                                   "della scheda."],
+        ["«Non riesco a catturare il suono del computer»", "Controlla che casse o cuffie siano "
+                                                          "collegate e attive in Windows, poi Riprova."],
+        ["L'app non è nell'elenco", "Fai partire l'audio nell'app e premi il pulsante con la freccia "
+                                     "circolare accanto a Sorgente."],
+        ["Mancano le app nel menu", "Serve Windows 11; su Windows 10 c'è solo «Suono del computer»."],
         ["Aggiorna non trova GitHub", "Controlla la connessione; oppure scarica VinylRecord_App.zip a "
                                       "mano dalla pagina Releases."],
     ], [58 * mm, LARGH - 58 * mm]))
 
-    # --- 10 ---
-    s.append(KeepTogether([P("10. Licenza e crediti", "h1"), P(
+    # --- 11 ---
+    s.append(KeepTogether([P("11. Licenza e crediti", "h1"), P(
         "VinylRecord è software libero con licenza <b>GPL-3.0</b>: puoi usarlo, studiarlo, modificarlo e "
         "ridistribuirlo; chi distribuisce versioni modificate deve pubblicarne anche il codice.")]))
     s.append(P("Usa: Qt per Python / PySide6 (LGPL), NumPy e SciPy (BSD), sounddevice (MIT) con PortAudio "
-               "(MIT), che su Windows include il supporto ASIO."))
+               "(MIT), che su Windows include il supporto ASIO. ASIO è un marchio di Steinberg Media "
+               "Technologies GmbH. La cattura dal computer usa le API audio di Windows (WASAPI)."))
     s.append(P("Codice e versioni: <font color='#1a8cff'>github.com/paolopapinutto-rgb/AudioLab-VinylRecord"
                "</font>"))
     return s
