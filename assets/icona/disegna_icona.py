@@ -2,7 +2,7 @@
 punto rosso di registrazione, su riquadro chiaro come AudioOptimizer).
 
 Uso: python disegna_icona.py   (richiede cairocffi e Pillow)
-Crea icona_<misura>.png, icona.ico (Windows) e copia nella cartella src
+Crea icona_<misura>.png, icona.ico (Windows), icona.icns (Mac) e copia nella cartella src
 le misure usate come icona della finestra.
 """
 
@@ -83,6 +83,7 @@ def main():
     grande = Image.open(os.path.join(QUI, "icona_256.png"))
     grande.save(os.path.join(QUI, "icona.ico"),
                 sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
+    Image.open(os.path.join(QUI, "icona_1024.png")).save(os.path.join(QUI, "icona.icns"))
     for s in (16, 32, 48, 256):
         shutil.copy(os.path.join(QUI, "icona_%d.png" % s), os.path.join(SRC, "icona_%d.png" % s))
 

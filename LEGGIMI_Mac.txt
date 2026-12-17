@@ -1,0 +1,52 @@
+AudioLab - VinylRecord (Mac)
+============================
+
+Installazione:
+1. Estrai lo zip: ottieni la cartella "VinylRecord".
+2. Spostala col Finder dove vuoi tenerla (per esempio in Applicazioni o in
+   Documenti), trascinandola: è importante spostarla prima del primo avvio,
+   altrimenti macOS avvia l'app da una posizione temporanea e gli
+   aggiornamenti della cartella "app" non vengono visti.
+3. Primo avvio: tasto destro su VinylRecord.app -> Apri -> Apri
+   (l'app non è firmata da Apple).
+
+Mac Intel o Mac con chip M?
+- Menu Apple -> Informazioni su questo Mac: "Chip Apple M..." = Apple
+  Silicon (serve VinylRecord_Mac_AppleSilicon.zip, macOS 12.3 o più
+  recente); "Processore Intel..." = Intel (VinylRecord_Mac_Intel.zip,
+  macOS 11 o più recente).
+
+Permesso di registrare:
+Al primo avvio macOS chiede se VinylRecord può usare il microfono (cioè gli
+ingressi della scheda audio): rispondi OK. Se hai risposto di no, la
+registrazione esce muta: riattivalo in Impostazioni di Sistema -> Privacy e
+sicurezza -> Microfono -> VinylRecord, poi riapri il programma.
+
+Le registrazioni vanno in Documenti/AudioLab VinylRecord/Bozze.
+
+Se macOS dice che l'app "è danneggiata" e non si può aprire
+(succede soprattutto sui Mac con chip M con le app non firmate da Apple):
+1. Apri il Terminale (Applicazioni -> Utility -> Terminale).
+2. Scrivi:  xattr -dr com.apple.quarantine
+   poi uno spazio, trascina nella finestra la cartella VinylRecord e
+   premi Invio.
+3. Riapri VinylRecord.app.
+
+La cartella VinylRecord ha due parti:
+- la BASE: VinylRecord.app (Python, Qt, librerie audio). Si scarica una
+  volta sola; cambia raramente.
+- l'APP: la cartella "app", accanto ad VinylRecord.app, con il codice del
+  programma. Cambia a ogni aggiornamento e pesa pochi KB.
+
+Aggiornare (solo app):
+1. Scarica VinylRecord_App.zip dalla pagina "Versione di sviluppo":
+   https://github.com/paolopapinutto-rgb/AudioLab-VinylRecord/releases/tag/sviluppo
+2. Chiudi VinylRecord.
+3. Estrai lo zip e sostituisci la cartella "app" dentro la cartella
+   VinylRecord con quella nuova.
+
+In alto a destra nel programma vedi "versione ... · base ...". Se compare
+"copia interna", la cartella "app" non viene trovata (vedi il punto 2
+dell'installazione).
+
+Licenza: GPL-3.0 (vedi LICENSE.txt).

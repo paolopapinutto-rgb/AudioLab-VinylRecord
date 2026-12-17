@@ -52,6 +52,10 @@ Scarica solo [VinylRecord_App.zip]($URL/VinylRecord_App.zip) (pochi KB) ed estra
 
 **Prima installazione o base più vecchia:** scarica il pacchetto completo (contiene la base $BASE e l'app $VERSIONE):
 - Windows: [VinylRecord_Windows.zip]($URL/VinylRecord_Windows.zip)
+- Mac Intel: [VinylRecord_Mac_Intel.zip]($URL/VinylRecord_Mac_Intel.zip)
+- Mac Apple Silicon (M1, M2…): VinylRecord_Mac_AppleSilicon.zip, se presente qui sotto (si compila su richiesta)
+
+L'aggiornamento VinylRecord_App.zip è lo stesso per Windows e Mac.
 
 Versione di prova, aggiornata automaticamente a ogni modifica. Non è una versione ufficiale."
 

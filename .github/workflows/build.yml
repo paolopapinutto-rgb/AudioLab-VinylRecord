@@ -5,6 +5,12 @@ on:
     branches: [main]
     tags: ["v*"]          # un tag v1.0, v1.1… pubblica la release ufficiale
   workflow_dispatch:
+    inputs:
+      mac:
+        description: "Compila anche Mac Apple Silicon (Mac Intel si compila sempre)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -123,3 +129,125 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/pubblica_sviluppo.sh VinylRecord_Windows.zip VinylRecord_App.zip
+
+  mac:
+    name: Mac ${{ matrix.label }}
+    needs: test
+    # "[solo windows]" nel messaggio del commit: niente Mac (per provare in fretta)
+    if: ${{ !contains(github.event.head_commit.message, '[solo windows]') }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      # Intel a ogni modifica; Apple Silicon su richiesta (Run workflow -> "Compila anche Mac")
+      # oppure quando il messaggio del commit contiene "[apple silicon]"
+      matrix:
+        include: ${{ fromJSON(((github.event_name == 'workflow_dispatch' && inputs.mac) || contains(github.event.head_commit.message, '[apple silicon]')) && '[{"os":"macos-15-intel","label":"Intel"},{"os":"macos-15","label":"AppleSilicon"}]' || '[{"os":"macos-15-intel","label":"Intel"}]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # le versioni più recenti di Qt e NumPy funzionano solo sui macOS nuovissimi:
+      # si scaricano apposta quelle compatibili con i Mac più vecchi
+      - name: Librerie (compatibili con macOS 11+ Intel / 12+ Apple Silicon)
+        run: |
+          python -m pip install --upgrade pip pyinstaller pytest
+          if [ "$(uname -m)" = arm64 ]; then PLAT=macosx_12_0_arm64; else PLAT=macosx_11_0_x86_64; fi
+          python -m pip download --only-binary=:all: --platform "$PLAT" --implementation cp \
+            --python-version 3.12 -d wheels -r requirements.txt
+          python -m pip install --no-index --find-links wheels -r requirements.txt
+          ls wheels
+
+      - name: Test su Mac
+        run: python -m pytest tests -q -rs -s
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+      - name: Crea la base (VinylRecord.app)
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --name VinylRecord \
+            --osx-bundle-identifier it.audiolab.vinylrecord --icon assets/icona/icona.icns \
+            --paths src $(for m in $MODULI_APP; do echo --hidden-import $m; done) \
+            --hidden-import sounddevice --collect-binaries _sounddevice_data \
+            $(for m in $ESCLUSI; do echo --exclude-module $m; done) \
+            base/avvio.py
+          python .github/scripts/alleggerisci.py dist/VinylRecord.app
+          # permesso di usare l'ingresso audio: senza questa frase macOS non chiede
+          # il permesso e la scheda registra solo silenzio
+          python - <<'PY'
+          import plistlib
+          p = "dist/VinylRecord.app/Contents/Info.plist"
+          with open(p, "rb") as f:
+              d = plistlib.load(f)
+          d["NSMicrophoneUsageDescription"] = ("VinylRecord usa gli ingressi della scheda audio "
+                                               "per registrare i dischi in vinile.")
+          with open(p, "wb") as f:
+              plistlib.dump(d, f)
+          print("Info.plist: permesso ingresso audio aggiunto")
+          PY
+          # dopo la potatura e la modifica la firma ad-hoc va rifatta
+          codesign --force --deep --sign - dist/VinylRecord.app
+          codesign --verify --deep --strict dist/VinylRecord.app && echo "firma ok"
+
+      # cartella VinylRecord: l'app Mac e, accanto, la cartella app (aggiornabile)
+      - name: Cartella del programma
+        run: |
+          mkdir -p pacchetto/VinylRecord/app
+          ditto dist/VinylRecord.app pacchetto/VinylRecord/VinylRecord.app
+          cp src/*.py src/*.png pacchetto/VinylRecord/app/
+          cp LEGGIMI_Mac.txt pacchetto/VinylRecord/LEGGIMI.txt
+          cp LICENSE pacchetto/VinylRecord/LICENSE.txt
+
+      - name: Prova dell'app compilata
+        run: |
+          EXE=pacchetto/VinylRecord/VinylRecord.app/Contents/MacOS/VinylRecord
+          $EXE --verifica verifica.txt
+          cat verifica.txt
+          grep -qx ok verifica.txt || { echo "Prova non riuscita"; exit 1; }
+          $EXE --versione versione.txt
+          cat versione.txt
+          grep -qx "origine cartella app" versione.txt || { echo "La cartella app non viene usata"; exit 1; }
+          mv pacchetto/VinylRecord/app app_da_parte
+          $EXE --versione versione2.txt
+          cat versione2.txt
+          grep -qx "origine interna" versione2.txt || { echo "La copia interna non parte"; exit 1; }
+          mv app_da_parte pacchetto/VinylRecord/app
+          $EXE --prova-finestra finestra.txt Finestra_Mac.png
+          cat finestra.txt
+          grep -qx ok finestra.txt || { echo "La finestra non si apre"; exit 1; }
+
+      - name: Versione minima di macOS
+        run: |
+          python - <<'PY'
+          import pathlib, re, subprocess
+          app = pathlib.Path("pacchetto/VinylRecord/VinylRecord.app")
+          peggiore, chi = (0, 0), None
+          for p in app.rglob("*"):
+              if not p.is_file() or p.is_symlink():
+                  continue
+              out = subprocess.run(["otool", "-l", str(p)], capture_output=True, text=True).stdout
+              for m in re.finditer(r"^\s+minos (\d+)\.(\d+)", out, re.M):
+                  v = (int(m.group(1)), int(m.group(2)))
+                  if v > peggiore:
+                      peggiore, chi = v, p
+          print("macOS minimo richiesto: %d.%d (da %s)" % (peggiore + (chi,)))
+          if peggiore > (13, 0):
+              raise SystemExit("Errore: l'app richiederebbe macOS %d.%d" % peggiore)
+          PY
+
+      - name: Pacchetto
+        run: ditto -c -k --sequesterRsrc pacchetto "VinylRecord_Mac_${{ matrix.label }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VinylRecord_Mac_${{ matrix.label }}
+          path: |
+            VinylRecord_Mac_${{ matrix.label }}.zip
+            Finestra_Mac.png
+          retention-days: 7
+
+      - name: Pubblica in "Versione di sviluppo"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/pubblica_sviluppo.sh "VinylRecord_Mac_${{ matrix.label }}.zip"
