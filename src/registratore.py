@@ -10,6 +10,7 @@
 
 import queue
 import threading
+import time
 
 import numpy as np
 
@@ -17,6 +18,7 @@ import dispositivi
 from wavlive import WavLive
 
 SOGLIA_CLIP = 0.9999   # campione a fondo scala: probabile clipping del convertitore
+DISSOLVENZA_S = 0.010  # 10 ms di dissolvenza ai punti di pausa, contro i clic
 
 
 class Registratore:
@@ -34,6 +36,9 @@ class Registratore:
         self._scrivi = False
         self._wav = None
         self._thread = None
+        self._wav_lock = threading.Lock()
+        self._pausa = False
+        self._entrata = 0           # frame di dissolvenza in entrata ancora da fare
         self.errore = None          # errore che ha fermato ingresso o registrazione
         self.motivo_stop = None     # perché la registrazione si è fermata da sola
 
@@ -153,6 +158,8 @@ class Registratore:
         self._coda = queue.Queue()
         self._wav = WavLive(percorso, self.config["frequenza"], self.config["n_canali"], formato)
         self.motivo_stop = None
+        self._pausa = False
+        self._entrata = 0
         self._thread = threading.Thread(target=self._scrittore, name="scrittura-wav",
                                         daemon=True)
         self._thread.start()
@@ -165,7 +172,11 @@ class Registratore:
             if blocco is None:
                 break
             try:
-                if not wav.scrivi(blocco):
+                if self._entrata > 0:
+                    blocco = self._dissolvenza_entrata(blocco)
+                with self._wav_lock:
+                    scritto = wav.scrivi(blocco)
+                if not scritto:
                     self._scrivi = False
                     self.motivo_stop = ("Registrazione fermata: il file ha raggiunto il limite "
                                         "di 4 GB dei WAV. Quanto registrato è salvato.")
@@ -176,10 +187,55 @@ class Registratore:
                                     "(disco pieno o scollegato?). Dettaglio: %s" % e)
                 break
 
+    def _dissolvenza_entrata(self, blocco):
+        n_tot = max(1, int(DISSOLVENZA_S * self.config["frequenza"]))
+        fatto = n_tot - self._entrata
+        n = min(len(blocco), self._entrata)
+        rampa = (np.arange(fatto, fatto + n, dtype=np.float32) + 1) / n_tot
+        blocco = blocco.copy()
+        blocco[:n] *= rampa[:, None]
+        self._entrata -= n
+        return blocco
+
+    @property
+    def in_pausa(self):
+        return self._pausa
+
+    def _svuota_coda(self, secondi=3.0):
+        fine = time.monotonic() + secondi
+        while (self._coda.qsize() > 0 and self._thread is not None and self._thread.is_alive()
+               and time.monotonic() < fine):
+            time.sleep(0.005)
+        time.sleep(0.01)    # l'ultimo blocco preso dalla coda finisce di essere scritto
+
+    def pausa(self):
+        """Smette di scrivere (l'ingresso e i livelli restano attivi). Restituisce
+        il punto della registrazione, in secondi, in cui si è messo in pausa."""
+        if not self.registra or self._pausa:
+            return None
+        self._scrivi = False
+        self._pausa = True
+        self._svuota_coda()
+        w = self._wav
+        with self._wav_lock:
+            try:
+                w.dissolvi_coda(DISSOLVENZA_S * self.config["frequenza"])
+            except OSError:
+                pass
+            return w.secondi
+
+    def riprendi(self):
+        if not self.registra or not self._pausa:
+            return
+        self._entrata = max(1, int(DISSOLVENZA_S * self.config["frequenza"]))
+        self._pausa = False
+        self._scrivi = True
+
     def ferma(self):
         """Ferma la registrazione e chiude il file. Restituisce secondi registrati."""
         if not self.registra:
             return 0.0
+        self._pausa = False
         self._scrivi = False
         self._coda.put(None)
         if self._thread is not None:

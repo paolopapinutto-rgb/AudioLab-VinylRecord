@@ -4,6 +4,7 @@ Passo 1: scelta di driver (ASIO / WASAPI) e scheda, indicatori di livello con
 spia di clip, registrazione in WAV 24 bit o 32 bit float scritta sul disco
 mentre si registra, bozze automatiche (niente "salva progetto").
 Passo 2: esportazione del master e della copia CD 16 bit / 44,1 kHz con dither.
+Pausa (stesso file, dissolvenza di 10 ms contro i clic) e Scarta (nel cestino).
 """
 
 import os
@@ -30,7 +31,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.2"
+VERSIONE = "0.2.1"
 BASE_MINIMA = 2  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -215,6 +216,23 @@ class Finestra(QMainWindow):
         self.btn_rec.setEnabled(False)
         self.btn_rec.clicked.connect(self._premuto_rec)
         lay.addWidget(self.btn_rec, 0, Qt.AlignHCenter)
+        riga = QHBoxLayout()
+        riga.addStretch(1)
+        self.btn_pausa = QPushButton("❚❚  Pausa")
+        self.btn_pausa.setObjectName("piccolo")
+        self.btn_pausa.setCheckable(True)
+        self.btn_pausa.setToolTip("Ferma la scrittura senza chiudere il file: riprendendo, "
+                                  "la registrazione continua nello stesso file")
+        self.btn_pausa.clicked.connect(self._premuto_pausa)
+        riga.addWidget(self.btn_pausa)
+        self.btn_scarta = QPushButton("🗑  Scarta")
+        self.btn_scarta.setObjectName("piccolo")
+        self.btn_scarta.setToolTip("Ferma e sposta questa registrazione nel cestino")
+        self.btn_scarta.clicked.connect(self.scarta_registrazione)
+        riga.addWidget(self.btn_scarta)
+        riga.addStretch(1)
+        lay.addLayout(riga)
+        self._mostra_pausa_scarta(False)
         self.lbl_info = QLabel("")
         self.lbl_info.setObjectName("etichetta")
         self.lbl_info.setAlignment(Qt.AlignCenter)
@@ -511,7 +529,65 @@ class Finestra(QMainWindow):
         self.bozza = b
         self.btn_rec.setChecked(True)
         self.btn_rec.setText("■  Ferma")
+        self._mostra_pausa_scarta(True)
         self._blocca_scelte(True)
+        self.aggiorna_bozze()
+
+    def _mostra_pausa_scarta(self, attivi):
+        for b in (self.btn_pausa, self.btn_scarta):
+            b.setEnabled(attivi)
+        self.btn_pausa.setChecked(False)
+        self.btn_pausa.setText("❚❚  Pausa")
+
+    def _premuto_pausa(self):
+        if not self.reg.registra or self.bozza is None:
+            self._mostra_pausa_scarta(False)
+            return
+        if self.reg.in_pausa:
+            self.reg.riprendi()
+            self.btn_pausa.setChecked(False)
+            self.btn_pausa.setText("❚❚  Pausa")
+        else:
+            punto = self.reg.pausa()
+            self.btn_pausa.setChecked(True)
+            self.btn_pausa.setText("▶  Riprendi")
+            if punto is not None:
+                pause = list(self.bozza.dati.get("pause", []))
+                pause.append(round(punto, 3))
+                try:
+                    self.bozza.aggiorna(pause=pause)
+                except OSError:
+                    pass
+
+    def scarta_registrazione(self):
+        if not self.reg.registra or self.bozza is None:
+            return
+        secondi, _, _ = self.reg.stato_registrazione()
+        r = QMessageBox.question(
+            self, NOME_APP, "Scartare questa registrazione (%s)?\n\nVerrà spostata nel "
+            "cestino: potrai ancora recuperarla da lì." % bozze.durata_testo(secondi),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if r != QMessageBox.Yes or not self.reg.registra:
+            return
+        from PySide6.QtCore import QFile
+        b = self.bozza
+        self.ferma_registrazione()
+        if QFile.moveToTrash(b.cartella):
+            self.lbl_info.setText("Registrazione scartata (nel cestino).")
+        else:
+            r = QMessageBox.question(
+                self, NOME_APP, "Non riesco a spostarla nel cestino.\n\nCancellarla "
+                "definitivamente? Non si potrà più recuperare.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if r == QMessageBox.Yes:
+                try:
+                    shutil.rmtree(b.cartella)
+                    self.lbl_info.setText("Registrazione cancellata.")
+                except OSError as e:
+                    QMessageBox.warning(self, NOME_APP, "Non riesco a cancellarla: %s" % e)
+            else:
+                self.lbl_info.setText("Registrazione tenuta tra le bozze.")
+        self.lbl_cronometro.setText("0:00:00")
         self.aggiorna_bozze()
 
     def ferma_registrazione(self, messaggio=None):
@@ -526,6 +602,7 @@ class Finestra(QMainWindow):
             b.aggiorna(stato="completa", durata=round(secondi, 2))
         self.btn_rec.setChecked(False)
         self.btn_rec.setText("●  Registra")
+        self._mostra_pausa_scarta(False)
         self._blocca_scelte(False)
         self.btn_rec.setEnabled(self.reg.aperto)
         self.aggiorna_bozze()
@@ -544,7 +621,8 @@ class Finestra(QMainWindow):
                                     "Registrazione fermata.")
                 msg = None
             else:
-                self.lbl_cronometro.setText(bozze.durata_testo(secondi))
+                self.lbl_cronometro.setText(bozze.durata_testo(secondi) +
+                                            ("  ❚❚" if self.reg.in_pausa else ""))
                 try:
                     libero = _gb(shutil.disk_usage(self.bozza.cartella).free)
                 except OSError:
@@ -553,6 +631,8 @@ class Finestra(QMainWindow):
                     wavlive.FORMATI[self.bozza.dati["formato"]][2], _gb(byte), libero)
                 if self.reg.dropout:
                     info += " · interruzioni: %d" % self.reg.dropout
+                if self.reg.in_pausa:
+                    info = "In pausa · " + info
                 self.lbl_info.setText(info)
         if msg:
             self.btn_rec.setEnabled(False)

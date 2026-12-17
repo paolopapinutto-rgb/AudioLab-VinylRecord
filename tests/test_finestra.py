@@ -89,3 +89,36 @@ def test_esporta_dalla_finestra(tmp_path, monkeypatch):
     assert len(bozze.apri(b.cartella).dati["esportazioni"]) == 2
     d.close()
     f.close()
+
+
+def test_pausa_e_scarta(tmp_path, monkeypatch):
+    sys.path.insert(0, os.path.dirname(__file__))
+    import time
+    from PySide6.QtWidgets import QMessageBox
+    from test_registratore import SchedaFinta, _segnale
+    import registratore
+    import bozze
+    monkeypatch.setattr(dispositivi, "elenco_schede", lambda i: [
+        {"indice": 3, "nome": "Quantum finta", "ingressi": 2, "frequenza": 96000}])
+    monkeypatch.setattr(dispositivi, "frequenze_possibili", lambda *a: [96000])
+    reg = registratore.Registratore(lambda **p: SchedaFinta(_segnale(96000 * 30), **p))
+    monkeypatch.setattr(registratore, "Registratore", lambda: reg)
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    app, f = _finestra(tmp_path, monkeypatch, [(0, "Prova", "Prova")])
+    assert not f.btn_pausa.isEnabled() and not f.btn_scarta.isEnabled()
+    f.btn_rec.click()
+    assert f.btn_pausa.isEnabled() and f.btn_scarta.isEnabled()
+    time.sleep(0.1)
+    f.btn_pausa.click()
+    assert reg.in_pausa and f.btn_pausa.text().endswith("Riprendi")
+    f._aggiorna_stato()
+    assert "In pausa" in f.lbl_info.text()
+    f.btn_pausa.click()
+    assert not reg.in_pausa
+    cartella = f.bozza.cartella
+    assert len(bozze.apri(cartella).dati["pause"]) == 1
+    f.btn_scarta.click()
+    assert not reg.registra and not os.path.exists(cartella)
+    assert not f.btn_pausa.isEnabled()
+    assert bozze.elenco(str(tmp_path)) == []
+    f.close()

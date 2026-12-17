@@ -71,7 +71,7 @@ class WavLive:
         self.formato = formato
         self.byte_per_frame = canali * FORMATI[formato][1]
         self.byte_dati = 0
-        self.f = open(percorso, "wb")
+        self.f = open(percorso, "w+b")   # anche in lettura: serve per la dissolvenza
         self._lung_intestazione = len(_intestazione(self.rate, self.canali, formato, 0))
         self.f.write(_intestazione(self.rate, self.canali, formato, 0))
         self.f.flush()
@@ -110,6 +110,21 @@ class WavLive:
                 pass
             self._ultimo_fsync = ora
         return True
+
+    def dissolvi_coda(self, n_frame):
+        """Dissolvenza in uscita sugli ultimi n_frame già scritti (contro il clic
+        quando si mette in pausa)."""
+        n = int(min(n_frame, self.frame))
+        if n <= 0:
+            return
+        self.f.flush()
+        inizio = self.f.tell() - n * self.byte_per_frame
+        self.f.seek(inizio)
+        coda = _da_byte(self.f.read(n * self.byte_per_frame), self.formato, self.canali)
+        rampa = np.linspace(1.0, 0.0, n, dtype=np.float64)[:, None]
+        self.f.seek(inizio)
+        self.f.write(in_byte(coda * rampa, self.formato))
+        self.f.flush()
 
     def _aggiorna_intestazione(self):
         self.f.flush()

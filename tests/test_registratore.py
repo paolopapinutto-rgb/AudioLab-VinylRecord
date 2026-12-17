@@ -158,3 +158,43 @@ def test_messaggi_in_italiano():
     assert "occupata" in m
     assert dispositivi.coppie_ingressi(4) == [("1-2", [0, 1]), ("3-4", [2, 3])]
     assert dispositivi.coppie_ingressi(1) == [("1 (mono)", [0])]
+
+
+def test_pausa_e_ripresa_nello_stesso_file(tmp_path):
+    seg = np.full((48000 * 30, 2), 0.5, dtype=np.float32)   # segnale costante
+    reg, schede = _reg(seg)
+    reg.apri(0, "Prova", [0, 1], 48000)
+    p = str(tmp_path / "p.wav")
+    reg.avvia(p, "float32")
+    time.sleep(0.15)
+    punto = reg.pausa()
+    assert reg.in_pausa and punto > 0
+    fermo = reg.stato_registrazione()[0]
+    time.sleep(0.15)
+    assert reg.stato_registrazione()[0] == fermo            # in pausa non scrive
+    assert reg.leggi_livelli()[0] is not None                # ma i livelli vanno
+    reg.riprendi()
+    time.sleep(0.15)
+    totale = reg.ferma()
+    assert totale > fermo
+    reg.chiudi()
+    a, _ = wavlive.leggi(p)
+    k = int(round(punto * 48000))
+    n = int(registratore.DISSOLVENZA_S * 48000)
+    # dissolvenza in uscita prima della pausa e in entrata dopo: niente salti
+    assert abs(a[k - 1, 0]) < 0.01 and abs(a[k, 0]) < 0.01
+    assert abs(a[k - n - 10, 0] - 0.5) < 1e-6 and abs(a[k + n + 10, 0] - 0.5) < 1e-6
+    assert np.max(np.abs(np.diff(a[k - n - 5:k + n + 5, 0]))) < 0.01
+
+
+def test_ferma_durante_la_pausa(tmp_path):
+    reg, _ = _reg(_segnale(48000 * 30))
+    reg.apri(0, "Prova", [0, 1], 48000)
+    p = str(tmp_path / "f.wav")
+    reg.avvia(p, "pcm24")
+    time.sleep(0.1)
+    reg.pausa()
+    secondi = reg.ferma()
+    assert not reg.registra and not reg.in_pausa
+    assert wavlive.leggi_info(p)["frame"] == int(round(secondi * 48000))
+    reg.chiudi()
