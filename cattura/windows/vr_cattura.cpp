@@ -7,9 +7,14 @@
 // Uso:
 //   vr_cattura.exe --versione   stampa la versione
 //   vr_cattura.exe info         stampa una riga JSON con frequenza e uscita
+//   vr_cattura.exe sessioni     stampa una riga JSON con le app che hanno l'audio
+//                               aperto sull'uscita predefinita e se Windows permette
+//                               di registrarle una per una (Windows 11)
 //   vr_cattura.exe sistema      scrive su stderr una riga JSON di intestazione,
 //                               poi su stdout l'audio: float32, 2 canali alternati.
 //                               Si ferma quando stdin viene chiuso.
+//   vr_cattura.exe app PID      come "sistema", ma solo l'audio del processo PID e
+//                               dei suoi figli (process loopback, Windows 11)
 //
 // Gli errori sono righe JSON su stderr: {"ok":false,"errore":"..."}.
 //
@@ -22,6 +27,8 @@
 #include <mmreg.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
+#include <audioclientactivationparams.h>
+#include <audiopolicy.h>
 #include <propsys.h>
 #include <fcntl.h>
 #include <io.h>
@@ -29,13 +36,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wctype.h>
 
+#include <algorithm>
 #include <atomic>
 #include <string>
 #include <thread>
 #include <vector>
 
-static const int VERSIONE = 1;
+#ifndef VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK
+#define VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK L"VAD\\Process_Loopback"
+#endif
+
+static const int VERSIONE = 2;
+static const DWORD BUILD_PER_APP = 20348;   // prima build con il process loopback
 static const REFERENCE_TIME BUFFER_100NS = 2000000;   // 200 ms
 
 // PKEY_Device_FriendlyName
@@ -150,16 +164,153 @@ static void converti(const BYTE* d, UINT32 n, const Formato& f, std::vector<floa
     }
 }
 
+
+// ---------------------------------------------------------------- versione di Windows
+static DWORD build_windows() {
+    typedef LONG(WINAPI * RtlGetVersionFn)(PRTL_OSVERSIONINFOW);
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    if (!ntdll) return 0;
+    RtlGetVersionFn f = (RtlGetVersionFn)GetProcAddress(ntdll, "RtlGetVersion");
+    if (!f) return 0;
+    RTL_OSVERSIONINFOW v = {};
+    v.dwOSVersionInfoSize = sizeof(v);
+    if (f(&v) != 0) return 0;
+    return v.dwBuildNumber;
+}
+
+// ---------------------------------------------------------------- nome di un processo
+static std::wstring percorso_processo(DWORD pid) {
+    std::wstring r;
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!h) return r;
+    wchar_t buf[MAX_PATH * 2];
+    DWORD n = MAX_PATH * 2;
+    if (QueryFullProcessImageNameW(h, 0, buf, &n)) r.assign(buf, n);
+    CloseHandle(h);
+    return r;
+}
+
+static std::wstring descrizione_file(const std::wstring& percorso) {
+    DWORD z = 0;
+    DWORD n = GetFileVersionInfoSizeW(percorso.c_str(), &z);
+    if (!n) return L"";
+    std::vector<BYTE> dati(n);
+    if (!GetFileVersionInfoW(percorso.c_str(), 0, n, dati.data())) return L"";
+    struct Lingua {
+        WORD lingua, codice;
+    }* tr = nullptr;
+    UINT lt = 0;
+    if (!VerQueryValueW(dati.data(), L"\\VarFileInfo\\Translation", (void**)&tr, &lt) || lt < sizeof(Lingua))
+        return L"";
+    wchar_t chiave[64];
+    swprintf_s(chiave, 64, L"\\StringFileInfo\\%04x%04x\\FileDescription", tr[0].lingua, tr[0].codice);
+    wchar_t* v = nullptr;
+    UINT lv = 0;
+    if (VerQueryValueW(dati.data(), chiave, (void**)&v, &lv) && v && lv > 1) return std::wstring(v);
+    return L"";
+}
+
+static std::wstring nome_file(const std::wstring& percorso) {
+    size_t k = percorso.find_last_of(L"\\/");
+    return k == std::wstring::npos ? percorso : percorso.substr(k + 1);
+}
+
+// ---------------------------------------------------------------- attivazione del process loopback
+class Attivazione : public IActivateAudioInterfaceCompletionHandler, public IAgileObject {
+    LONG rif = 1;
+
+  public:
+    HANDLE fatto;
+    HRESULT esito = E_FAIL;
+    IAudioClient* client = nullptr;
+
+    Attivazione() { fatto = CreateEventW(nullptr, TRUE, FALSE, nullptr); }
+    ~Attivazione() {
+        if (fatto) CloseHandle(fatto);
+    }
+    STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
+        if (!ppv) return E_POINTER;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(IActivateAudioInterfaceCompletionHandler)) {
+            *ppv = static_cast<IActivateAudioInterfaceCompletionHandler*>(this);
+        } else if (riid == __uuidof(IAgileObject)) {
+            *ppv = static_cast<IAgileObject*>(this);
+        } else {
+            *ppv = nullptr;
+            return E_NOINTERFACE;
+        }
+        AddRef();
+        return S_OK;
+    }
+    STDMETHODIMP_(ULONG) AddRef() override { return (ULONG)InterlockedIncrement(&rif); }
+    STDMETHODIMP_(ULONG) Release() override {
+        ULONG r = (ULONG)InterlockedDecrement(&rif);
+        if (!r) delete this;
+        return r;
+    }
+    STDMETHODIMP ActivateCompleted(IActivateAudioInterfaceAsyncOperation* op) override {
+        HRESULT hra = E_FAIL;
+        IUnknown* u = nullptr;
+        HRESULT h = op->GetActivateResult(&hra, &u);
+        if (SUCCEEDED(h) && SUCCEEDED(hra) && u) {
+            esito = u->QueryInterface(__uuidof(IAudioClient), (void**)&client);
+            u->Release();
+        } else {
+            esito = FAILED(h) ? h : hra;
+            if (u) u->Release();
+        }
+        SetEvent(fatto);
+        return S_OK;
+    }
+};
+
+static IAudioClient* attiva_app(DWORD pid, HRESULT* hr_out) {
+    AUDIOCLIENT_ACTIVATION_PARAMS ap = {};
+    ap.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
+    ap.ProcessLoopbackParams.TargetProcessId = pid;
+    ap.ProcessLoopbackParams.ProcessLoopbackMode = PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE;
+    PROPVARIANT pv = {};
+    pv.vt = VT_BLOB;
+    pv.blob.cbSize = sizeof(ap);
+    pv.blob.pBlobData = (BYTE*)&ap;
+    Attivazione* att = new Attivazione();
+    IActivateAudioInterfaceAsyncOperation* op = nullptr;
+    HRESULT hr = ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, __uuidof(IAudioClient),
+                                             &pv, att, &op);
+    IAudioClient* c = nullptr;
+    if (SUCCEEDED(hr)) {
+        if (WaitForSingleObject(att->fatto, 10000) == WAIT_OBJECT_0) {
+            hr = att->esito;
+            c = att->client;
+            att->client = nullptr;
+        } else {
+            hr = HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+        }
+    }
+    rilascia(op);
+    att->Release();
+    *hr_out = hr;
+    return SUCCEEDED(hr) ? c : nullptr;
+}
+
 int wmain(int argc, wchar_t** argv) {
     std::wstring cmd = argc > 1 ? argv[1] : L"";
     if (cmd == L"--versione") {
         printf("vr_cattura %d\n", VERSIONE);
         return 0;
     }
-    if (cmd != L"info" && cmd != L"sistema") {
-        fputs("uso: vr_cattura.exe info | sistema | --versione\n", stderr);
+    if (cmd != L"info" && cmd != L"sistema" && cmd != L"sessioni" && cmd != L"app") {
+        fputs("uso: vr_cattura.exe info | sessioni | sistema | app PID | --versione\n", stderr);
         return 1;
     }
+    DWORD pid_app = 0;
+    if (cmd == L"app") {
+        pid_app = argc > 2 ? (DWORD)wcstoul(argv[2], nullptr, 10) : 0;
+        if (!pid_app) {
+            fputs("uso: vr_cattura.exe app PID\n", stderr);
+            return 1;
+        }
+    }
+    const DWORD build = build_windows();
 
     HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     if (FAILED(hr)) errore("COM non disponibile", hr, 2);
@@ -188,6 +339,58 @@ int wmain(int argc, wchar_t** argv) {
         rilascia(ps);
     }
 
+    if (cmd == L"sessioni") {
+        IAudioSessionManager2* gestore = nullptr;
+        IAudioSessionEnumerator* elenco = nullptr;
+        hr = dev->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, (void**)&gestore);
+        if (FAILED(hr)) errore("Non riesco a leggere le app che usano l'audio", hr, 2);
+        hr = gestore->GetSessionEnumerator(&elenco);
+        if (FAILED(hr)) errore("Non riesco a leggere le app che usano l'audio", hr, 2);
+        int n = 0;
+        elenco->GetCount(&n);
+        const DWORD io = GetCurrentProcessId();
+        std::vector<std::wstring> visti;
+        std::string app = "[";
+        for (int i = 0; i < n; i++) {
+            IAudioSessionControl* sc = nullptr;
+            IAudioSessionControl2* sc2 = nullptr;
+            if (FAILED(elenco->GetSession(i, &sc))) continue;
+            if (SUCCEEDED(sc->QueryInterface(__uuidof(IAudioSessionControl2), (void**)&sc2))) {
+                DWORD pid = 0;
+                AudioSessionState stato = AudioSessionStateInactive;
+                sc2->GetProcessId(&pid);
+                sc2->GetState(&stato);
+                bool sistema = (sc2->IsSystemSoundsSession() == S_OK);
+                if (pid && pid != io && !sistema && stato != AudioSessionStateExpired) {
+                    std::wstring per = percorso_processo(pid);
+                    std::wstring exe = nome_file(per);
+                    std::wstring chiave = exe;
+                    std::transform(chiave.begin(), chiave.end(), chiave.begin(), ::towlower);
+                    if (!exe.empty() && std::find(visti.begin(), visti.end(), chiave) == visti.end()) {
+                        visti.push_back(chiave);
+                        std::wstring descr = descrizione_file(per);
+                        if (descr.empty()) descr = exe;
+                        if (app.size() > 1) app += ",";
+                        char b[64];
+                        sprintf_s(b, sizeof(b), "{\"pid\":%lu,", (unsigned long)pid);
+                        app += b;
+                        app += "\"nome\":" + json(utf8(descr.c_str())) + ",\"exe\":" + json(utf8(exe.c_str())) +
+                               ",\"attiva\":" + (stato == AudioSessionStateActive ? "true" : "false") + "}";
+                    }
+                }
+            }
+            rilascia(sc2);
+            rilascia(sc);
+        }
+        app += "]";
+        rilascia(elenco);
+        rilascia(gestore);
+        printf("{\"ok\":true,\"build\":%lu,\"per_app\":%s,\"app\":%s}\n", (unsigned long)build,
+               build >= BUILD_PER_APP ? "true" : "false", app.c_str());
+        fflush(stdout);
+        return 0;
+    }
+
     hr = dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)&ac);
     if (FAILED(hr)) errore("Non riesco ad aprire l'uscita audio", hr, 2);
     hr = ac->GetMixFormat(&wf);
@@ -212,15 +415,58 @@ int wmain(int argc, wchar_t** argv) {
         return 0;
     }
 
-    hr = ac->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, BUFFER_100NS, 0, wf,
-                        nullptr);
-    if (FAILED(hr)) errore("Non riesco ad avviare la cattura dell'uscita audio", hr, 2);
-    hr = ac->GetService(__uuidof(IAudioCaptureClient), (void**)&cap);
-    if (FAILED(hr)) errore("Non riesco ad avviare la cattura dell'uscita audio", hr, 2);
+    HANDLE evento = nullptr;
+    if (cmd == L"app") {
+        if (build < BUILD_PER_APP)
+            errore("Registrare una sola app richiede Windows 11", E_NOTIMPL, 2);
+        // il process loopback non ha un formato suo: si chiede float 32 bit stereo alla
+        // frequenza dell'uscita (niente ricampionamento); se non va, 16 bit
+        IAudioClient* aa = attiva_app(pid_app, &hr);
+        if (!aa) errore("Non riesco a collegarmi all'audio di questa app", hr, 2);
+        rilascia(ac);
+        ac = aa;
+        WAVEFORMATEX fa = {};
+        fa.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
+        fa.nChannels = 2;
+        fa.nSamplesPerSec = (DWORD)f.rate;
+        fa.wBitsPerSample = 32;
+        fa.nBlockAlign = 8;
+        fa.nAvgBytesPerSec = fa.nSamplesPerSec * fa.nBlockAlign;
+        evento = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        const DWORD flag = AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK |
+                           AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        hr = ac->Initialize(AUDCLNT_SHAREMODE_SHARED, flag, BUFFER_100NS, 0, &fa, nullptr);
+        if (FAILED(hr)) {
+            rilascia(ac);
+            ac = attiva_app(pid_app, &hr);
+            if (!ac) errore("Non riesco a collegarmi all'audio di questa app", hr, 2);
+            fa.wFormatTag = WAVE_FORMAT_PCM;
+            fa.wBitsPerSample = 16;
+            fa.nBlockAlign = 4;
+            fa.nAvgBytesPerSec = fa.nSamplesPerSec * fa.nBlockAlign;
+            hr = ac->Initialize(AUDCLNT_SHAREMODE_SHARED, flag, BUFFER_100NS, 0, &fa, nullptr);
+        }
+        if (FAILED(hr)) errore("Non riesco ad avviare la cattura di questa app", hr, 2);
+        ac->SetEventHandle(evento);
+        f = leggi_formato(&fa);
+        hr = ac->GetService(__uuidof(IAudioCaptureClient), (void**)&cap);
+        if (FAILED(hr)) errore("Non riesco ad avviare la cattura di questa app", hr, 2);
+        sprintf_s(testa, sizeof(testa),
+                  "{\"ok\":true,\"versione\":%d,\"rate\":%d,\"canali\":2,\"app\":%lu,\"bit\":%d,"
+                  "\"float\":%s,\"dispositivo\":%s}\n",
+                  VERSIONE, f.rate, (unsigned long)pid_app, f.bit, f.flt ? "true" : "false",
+                  json(nome).c_str());
+    } else {
+        hr = ac->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, BUFFER_100NS, 0, wf,
+                            nullptr);
+        if (FAILED(hr)) errore("Non riesco ad avviare la cattura dell'uscita audio", hr, 2);
+        hr = ac->GetService(__uuidof(IAudioCaptureClient), (void**)&cap);
+        if (FAILED(hr)) errore("Non riesco ad avviare la cattura dell'uscita audio", hr, 2);
+    }
 
     // flusso di silenzio sulla stessa uscita, perché il loopback non si fermi
     UINT32 rbuf = 0;
-    if (SUCCEEDED(dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)&rc)) &&
+    if (cmd == L"sistema" && SUCCEEDED(dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)&rc)) &&
         SUCCEEDED(rc->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, BUFFER_100NS, 0, wf, nullptr)) &&
         SUCCEEDED(rc->GetBufferSize(&rbuf)) &&
         SUCCEEDED(rc->GetService(__uuidof(IAudioRenderClient), (void**)&rend))) {
@@ -250,7 +496,10 @@ int wmain(int argc, wchar_t** argv) {
     std::vector<float> buf;
     bool primo = true;
     while (!stop) {
-        Sleep(5);
+        if (evento)
+            WaitForSingleObject(evento, 100);
+        else
+            Sleep(5);
         if (rend) {
             UINT32 pad = 0;
             if (SUCCEEDED(rc->GetCurrentPadding(&pad)) && rbuf > pad) {
@@ -291,6 +540,7 @@ int wmain(int argc, wchar_t** argv) {
 
     ac->Stop();
     if (rc) rc->Stop();
+    if (evento) CloseHandle(evento);
     rilascia(rend);
     rilascia(rc);
     rilascia(cap);

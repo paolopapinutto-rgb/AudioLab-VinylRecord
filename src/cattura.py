@@ -1,5 +1,6 @@
-"""Sorgente «Suono del computer» (Windows): registra quello che esce dagli
-altoparlanti o dalle cuffie predefiniti.
+"""Sorgenti «Suono del computer» e «singola app» (Windows): registrano quello
+che esce dagli altoparlanti o dalle cuffie predefiniti, tutto o di una sola app
+(la singola app richiede Windows 11).
 
 La cattura vera la fa il piccolo programma vr_cattura.exe (loopback di WASAPI,
 cartella cattura/windows), che sta nella cartella app accanto a questo file:
@@ -59,14 +60,39 @@ def info(tempo=8):
     return d
 
 
+def sessioni(tempo=8):
+    """App che hanno l'audio aperto: dict con ok, per_app (Windows 11) e app, una
+    lista di dict con pid, nome, exe, attiva."""
+    try:
+        r = subprocess.run(_comando("sessioni"), capture_output=True, timeout=tempo,
+                           stdin=subprocess.DEVNULL, creationflags=_SENZA_FINESTRA)
+    except Exception as e:
+        return {"ok": False, "errore": str(e), "per_app": False, "app": []}
+    d = _json(r.stdout.decode("utf-8", "replace") + "\n" + r.stderr.decode("utf-8", "replace"))
+    if not d:
+        return {"ok": False, "errore": "nessuna risposta", "per_app": False, "app": []}
+    d.setdefault("app", [])
+    d.setdefault("per_app", False)
+    d["app"].sort(key=lambda a: (not a.get("attiva"), str(a.get("nome", "")).lower()))
+    return d
+
+
+def fabbrica_app(pid):
+    """Fabbrica di stream per il Registratore che cattura solo l'app `pid`."""
+    def fabbrica(**parametri):
+        return StreamCattura(comando=("app", str(int(pid))), **parametri)
+    return fabbrica
+
+
 class StreamCattura:
     """Come sounddevice.InputStream: start/stop/close/active e callback con blocchi
     float32 (campioni x 2)."""
 
     BLOCCO = 2048   # frame per chiamata del callback (circa 40 ms a 48 kHz)
 
-    def __init__(self, callback=None, **_altri):
+    def __init__(self, callback=None, comando=("sistema",), **_altri):
         self.callback = callback
+        self.comando = tuple(comando)
         self.p = None
         self.info = None
         self.errore = None
@@ -79,7 +105,7 @@ class StreamCattura:
 
     def start(self):
         self._fine = False
-        self.p = subprocess.Popen(_comando("sistema"), stdin=subprocess.PIPE,
+        self.p = subprocess.Popen(_comando(*self.comando), stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
                                   creationflags=_SENZA_FINESTRA)
         riga = [b""]

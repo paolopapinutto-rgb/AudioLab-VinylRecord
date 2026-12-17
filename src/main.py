@@ -5,7 +5,7 @@ spia di clip, registrazione in WAV 24 bit o 32 bit float scritta sul disco
 mentre si registra, bozze automatiche (niente "salva progetto").
 Passo 2: esportazione del master e della copia CD 16 bit / 44,1 kHz con dither.
 Informazioni (guida PDF, tema) e Aggiorna (scarica la cartella app da GitHub).
-Sorgente «Suono del computer» su Windows (loopback, con vr_cattura.exe).
+Sorgenti «Suono del computer» e «singola app» su Windows (vr_cattura.exe).
 Pausa (stesso file, dissolvenza di 10 ms contro i clic) e Scarta (nel cestino).
 """
 
@@ -36,7 +36,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.3"
+VERSIONE = "0.3.1"
 BASE_MINIMA = 2  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -191,16 +191,24 @@ class Finestra(QMainWindow):
             cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             cb.setMinimumContentsLength(18)
         self.cb_sorgente = QComboBox()
-        self.cb_sorgente.addItem("Scheda audio (ingressi)", "scheda")
-        if cattura.disponibile():
-            self.cb_sorgente.addItem("Suono del computer (tutto)", "sistema")
+        self.cb_sorgente.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.cb_sorgente.setToolTip("Scheda audio: giradischi e altri apparecchi collegati agli "
                                     "ingressi.\nSuono del computer: quello che esce dagli "
-                                    "altoparlanti o dalle cuffie predefiniti.")
-        k = self.cb_sorgente.findData(self.imp.get("sorgente"))
-        self.cb_sorgente.setCurrentIndex(max(0, k))
+                                    "altoparlanti o dalle cuffie predefiniti.\nApp: solo "
+                                    "l'audio di quell'app (Windows 11).")
+        self._app = {}
+        self.btn_app = QPushButton("↻")
+        self.btn_app.setObjectName("piccolo")
+        self.btn_app.setToolTip("Aggiorna l'elenco delle app che stanno usando l'audio")
+        self.btn_app.setVisible(cattura.disponibile())
+        self.btn_app.clicked.connect(self.aggiorna_sorgenti)
+        self.riempi_sorgenti(self.imp.get("sorgente"))
+        riga_sorgente = QHBoxLayout()
+        riga_sorgente.setSpacing(6)
+        riga_sorgente.addWidget(self.cb_sorgente, 1)
+        riga_sorgente.addWidget(self.btn_app)
         g.addWidget(_etichetta("Sorgente"), 0, 0)
-        g.addWidget(self.cb_sorgente, 0, 1, 1, 3)
+        g.addLayout(riga_sorgente, 0, 1, 1, 3)
         g.addWidget(_etichetta("Driver"), 1, 0)
         g.addWidget(self.cb_driver, 1, 1, 1, 3)
         g.addWidget(_etichetta("Scheda"), 2, 0)
@@ -368,13 +376,52 @@ class Finestra(QMainWindow):
 
     # ------------------------------------------------------------ elenchi
     # ------------------------------------------------------------ sorgente
+    def riempi_sorgenti(self, voluta=None):
+        """Scheda audio, suono del computer e (Windows 11) le app con l'audio aperto."""
+        voluta = voluta if voluta is not None else (self.cb_sorgente.currentData() or "scheda")
+        self.cb_sorgente.blockSignals(True)
+        self.cb_sorgente.clear()
+        self._app = {}
+        self.cb_sorgente.addItem("Scheda audio (ingressi)", "scheda")
+        if cattura.disponibile():
+            self.cb_sorgente.addItem("Suono del computer (tutto)", "sistema")
+            ses = cattura.sessioni()
+            if ses.get("ok") and not ses.get("per_app"):
+                self.cb_sorgente.addItem("Singole app: servono Windows 11", "")
+                self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
+            elif ses.get("ok"):
+                for a in ses["app"]:
+                    chiave = "app:%s" % str(a.get("exe", "")).lower()
+                    if chiave in self._app:
+                        continue
+                    self._app[chiave] = a
+                    testo = "App: %s" % (a.get("nome") or a.get("exe"))
+                    if not a.get("attiva"):
+                        testo += " (ferma)"
+                    self.cb_sorgente.addItem(testo, chiave)
+                if not ses["app"]:
+                    self.cb_sorgente.addItem("Nessuna app sta suonando: avviala e premi ↻", "")
+                    self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
+        k = self.cb_sorgente.findData(voluta)
+        self.cb_sorgente.setCurrentIndex(max(0, k))
+        self.cb_sorgente.blockSignals(False)
+
+    def aggiorna_sorgenti(self):
+        if self.reg.registra:
+            return
+        prima = self.cb_sorgente.currentData()
+        self.riempi_sorgenti(prima)
+        if self.cb_sorgente.currentData() != prima or self.sorgente() != "scheda":
+            self._cambio_sorgente()
+
     def sorgente(self):
-        return self.cb_sorgente.currentData() or "scheda"
+        d = self.cb_sorgente.currentData() or "scheda"
+        return "app" if d.startswith("app:") else d
 
     def _cambio_sorgente(self):
         if self.reg.registra:
             return
-        self.imp.set("sorgente", self.sorgente())
+        self.imp.set("sorgente", self.cb_sorgente.currentData() or "scheda")
         self._abilita_scelte_scheda()
         self.riempi_driver()
 
@@ -386,7 +433,9 @@ class Finestra(QMainWindow):
             self.chk_esclusivo.setVisible(False)
 
     def apri_sistema(self):
-        """Sorgente «Suono del computer»: apre la cattura dell'uscita predefinita."""
+        """Sorgenti «Suono del computer» e «App»: apre la cattura dell'uscita predefinita
+        (tutta, o solo l'app scelta)."""
+        app = self._app.get(self.cb_sorgente.currentData()) if self.sorgente() == "app" else None
         self.reg.chiudi()
         self._abilita_scelte_scheda()
         self._caricamento = True
@@ -410,23 +459,33 @@ class Finestra(QMainWindow):
         self.cb_ingressi.addItem("1-2", [0, 1])
         self.cb_frequenza.addItem(_khz(rate), rate)
         self._caricamento = False
+        if app is not None:
+            nome_app = app.get("nome") or app.get("exe")
+            fabbrica, cosa = cattura.fabbrica_app(app["pid"]), "l'audio di %s" % nome_app
+        else:
+            fabbrica, cosa = cattura.StreamCattura, "il suono del computer"
         try:
-            self.reg.apri(None, "Suono del computer", [0, 1], rate,
-                          fabbrica=cattura.StreamCattura)
+            self.reg.apri(None, "Suono del computer", [0, 1], rate, fabbrica=fabbrica)
         except Exception as e:
             self.btn_rec.setEnabled(False)
             self.vu.spento()
-            self._mostra_ingresso("Non riesco a catturare il suono del computer: %s" % e, False)
+            self._mostra_ingresso("Non riesco a catturare %s: %s" % (cosa, e), False)
             return
         self.vu.imposta_canali(2)
         self.btn_rec.setEnabled(True)
-        self._mostra_ingresso("Ingresso aperto: suono del computer · %s · %s\nIl livello dipende "
-                              "dal volume delle app e di Windows." % (dispositivo, _khz(rate)), True)
+        if app is not None:
+            self._mostra_ingresso("Ingresso aperto: app %s · %s\nSi registra solo l'audio di questa "
+                                  "app; il livello dipende dal suo volume." % (nome_app, _khz(rate)),
+                                  True)
+        else:
+            self._mostra_ingresso("Ingresso aperto: suono del computer · %s · %s\nIl livello "
+                                  "dipende dal volume delle app e di Windows." % (dispositivo,
+                                                                                  _khz(rate)), True)
 
     def riempi_driver(self):
         if self.reg.registra:
             return
-        if self.sorgente() == "sistema":
+        if self.sorgente() in ("sistema", "app"):
             self.apri_sistema()
             return
         self.reg.chiudi()
@@ -586,7 +645,7 @@ class Finestra(QMainWindow):
         self.lbl_ingresso.style().polish(self.lbl_ingresso)
 
     def _blocca_scelte(self, bloccate):
-        for w in (self.cb_sorgente, self.cb_driver, self.cb_scheda, self.cb_ingressi,
+        for w in (self.cb_sorgente, self.btn_app, self.cb_driver, self.cb_scheda, self.cb_ingressi,
                   self.cb_frequenza, self.chk_esclusivo, self.btn_riprova, self.ed_nome,
                   *self.btn_formato.values()):
             w.setEnabled(not bloccate)
@@ -645,6 +704,9 @@ class Finestra(QMainWindow):
                             cfg["n_canali"], s["nome"] if s else "", d[1] if d else "")
             if self.sorgente() == "sistema":
                 b.aggiorna(sorgente="suono del computer")
+            elif self.sorgente() == "app":
+                a = self._app.get(self.cb_sorgente.currentData(), {})
+                b.aggiorna(sorgente="app: %s" % (a.get("nome") or a.get("exe") or "?"))
             self.reg.avvia(b.wav, formato)
         except OSError as e:
             self.btn_rec.setChecked(False)

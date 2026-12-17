@@ -64,3 +64,31 @@ def test_cattura_che_si_ferma(finto):
     msg = reg.controlla()
     assert msg and "fermato" in msg
     assert not reg.aperto
+
+
+def test_sessioni(finto):
+    s = cattura.sessioni()
+    assert s["ok"] and s["per_app"]
+    assert [a["nome"] for a in s["app"]] == ["Spotify", "Google Chrome"]   # prima quelle attive
+
+
+def test_registra_una_sola_app(finto, tmp_path):
+    reg = registratore.Registratore()
+    reg.apri(None, "Suono del computer", [0, 1], 48000, fabbrica=cattura.fabbrica_app(4242))
+    assert reg.stream.comando == ("app", "4242")
+    p = str(tmp_path / "a.wav")
+    reg.avvia(p, "pcm24")
+    fine = time.time() + 10
+    while reg.stato_registrazione()[0] < 0.3 and time.time() < fine:
+        time.sleep(0.05)
+    reg.ferma()
+    reg.chiudi()
+    a, _ = wavlive.leggi(p)
+    assert abs(np.sqrt(2) * a[:, 0].std() - 0.25) < 0.01
+
+
+def test_app_che_non_si_apre(finto):
+    reg = registratore.Registratore()
+    with pytest.raises(RuntimeError, match="non trovata"):
+        reg.apri(None, "Suono del computer", [0, 1], 48000, fabbrica=cattura.fabbrica_app(1))
+    assert not reg.aperto

@@ -183,3 +183,54 @@ def test_sorgente_suono_del_computer(tmp_path, monkeypatch):
     f.cb_sorgente.setCurrentIndex(0)
     assert f.cb_driver.isEnabled()
     f.close()
+
+
+def test_sorgente_singola_app(tmp_path, monkeypatch):
+    sys.path.insert(0, os.path.dirname(__file__))
+    import cattura
+    import bozze
+    import time
+    from test_cattura import FINTO
+    monkeypatch.setattr(cattura, "disponibile", lambda: True)
+    monkeypatch.setattr(cattura, "_comando", lambda *a: [sys.executable, FINTO] + list(a))
+    monkeypatch.setattr(cattura, "_SENZA_FINESTRA", 0)
+    app, f = _finestra(tmp_path, monkeypatch)
+    testi = [f.cb_sorgente.itemText(i) for i in range(f.cb_sorgente.count())]
+    assert testi == ["Scheda audio (ingressi)", "Suono del computer (tutto)", "App: Spotify",
+                     "App: Google Chrome (ferma)"]
+    f.cb_sorgente.setCurrentIndex(2)
+    assert f.btn_rec.isEnabled(), f.lbl_ingresso.text()
+    assert "app Spotify" in f.lbl_ingresso.text()
+    assert f.reg.stream.comando == ("app", "4242")
+    assert f.imp.get("sorgente") == "app:spotify.exe"
+    f.btn_rec.click()
+    fine = time.time() + 10
+    while f.reg.stato_registrazione()[0] < 0.2 and time.time() < fine:
+        time.sleep(0.05)
+    f.btn_rec.click()
+    el = bozze.elenco(str(tmp_path))
+    assert el[0].dati["sorgente"] == "app: Spotify"
+    # Chrome non suona: il finto risponde «app non trovata», niente blocchi
+    f.cb_sorgente.setCurrentIndex(3)
+    assert not f.btn_rec.isEnabled() and "non trovata" in f.lbl_ingresso.text()
+    f.close()
+    # alla riapertura torna sull'app scelta
+    f.imp.set("sorgente", "app:spotify.exe")
+    f2 = main.Finestra(f.imp)
+    assert f2.cb_sorgente.currentText() == "App: Spotify" and f2.btn_rec.isEnabled()
+    f2.close()
+
+
+def test_windows_10_senza_app(tmp_path, monkeypatch):
+    sys.path.insert(0, os.path.dirname(__file__))
+    import cattura
+    from test_cattura import FINTO
+    monkeypatch.setattr(cattura, "disponibile", lambda: True)
+    monkeypatch.setattr(cattura, "_comando", lambda *a: [sys.executable, FINTO] + [
+        "sessioni10" if a and a[0] == "sessioni" else x for x in a])
+    monkeypatch.setattr(cattura, "_SENZA_FINESTRA", 0)
+    app, f = _finestra(tmp_path, monkeypatch)
+    ultimo = f.cb_sorgente.count() - 1
+    assert f.cb_sorgente.itemText(ultimo) == "Singole app: servono Windows 11"
+    assert not f.cb_sorgente.model().item(ultimo).isEnabled()
+    f.close()
