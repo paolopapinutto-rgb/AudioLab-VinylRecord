@@ -18,7 +18,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import (
+from reportlab.platypus import (CondPageBreak, 
     Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
@@ -157,8 +157,8 @@ def contenuto():
         "<b>Esporta</b> il master e la <b>copia CD 16 bit / 44,1 kHz</b> con dither.",
         "Su Windows registra anche il <b>suono del computer</b> o una <b>singola app</b> (capitolo 7).",
     ))
-    s.append(immagine("finestra.png", didascalia="La finestra di VinylRecord: ingresso, registrazione, "
-                                                 "livelli e bozze."))
+    s.append(immagine("finestra.png", larghezza=LARGH * 0.82,
+                      didascalia="La finestra di VinylRecord: ingresso, registrazione, livelli e bozze."))
     s.append(P("In alto a destra: <b>Aggiorna</b> controlla su GitHub se c'è una versione nuova e la "
                "installa (capitolo 2); <b>Informazioni</b> mostra versione e base, apre questa guida, e "
                "nella scheda <b>Impostazioni</b> permette di scegliere il tema (automatico, chiaro o scuro) "
@@ -344,12 +344,18 @@ def contenuto():
         ["Cambia cartella…", "Sceglie dove tenere bozze ed esportazioni (per esempio un disco esterno)."],
         ["Apri cartella", "Apre la cartella della bozza scelta (anche con doppio clic sulla riga)."],
         ["Esporta…", "Crea i file finali (capitolo 9)."],
+        ["Apri in AudioOptimizer", "Apre la registrazione in AudioOptimizer (dalla 1.8.1 già caricata) "
+                                   "per togliere clic e crepitio, dividerla in brani e sistemare il "
+                                   "suono. AudioOptimizer viene cercato da solo; se non lo trova, "
+                                   "VinylRecord chiede dov'è e se lo ricorda (si cambia in "
+                                   "Informazioni → Impostazioni)."],
         ["Sposta nel cestino", "Toglie la bozza dall'elenco; si recupera dal cestino."],
-    ], [38 * mm, LARGH - 38 * mm]))
+    ], [44 * mm, LARGH - 44 * mm]))
     s.append(P("Stati: <b>completa</b>, <b>in registrazione</b>, <b>recuperata dopo chiusura improvvisa</b>, "
                "<b>file rovinato</b> (raro: il WAV non si può leggere)."))
 
     # --- 9 ---
+    s.append(CondPageBreak(110 * mm))
     s.append(P("9. Esportare", "h1"))
     s.append(immagine("esporta_fatto.png", larghezza=LARGH * 0.7,
                       didascalia="La finestra Esporta, a lavoro finito."))
@@ -366,8 +372,8 @@ def contenuto():
         "Se la registrazione è in 32 bit float con picchi sopra 0 dB, il programma avvisa quanti campioni "
         "sono stati tagliati nel 24 o 16 bit.",
     ))
-    s.append(nota("Per togliere clic e crepitii, dividere i brani o sistemare il suono, apri il master in "
-                  "<b>AudioOptimizer</b>."))
+    s.append(nota("Per togliere clic e crepitii, dividere i brani o sistemare il suono c'è "
+                  "<b>AudioOptimizer</b>: dall'elenco delle bozze, <b>Apri in AudioOptimizer</b>."))
 
     # --- 10 ---
     s.append(PageBreak())

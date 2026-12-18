@@ -1,4 +1,4 @@
-# AudioLab - VinylRecord 0.3.1
+# AudioLab - VinylRecord 0.3.3
 
 Registrazione dei dischi in vinile (e, su Windows, del suono del computer o di una singola app), stabile e senza "progetti" da salvare: l'audio viene scritto sul disco mentre registri. Fa parte di AudioLab insieme ad AudioOptimizer, che si occupa del restauro e del suono.
 
@@ -27,9 +27,16 @@ Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M
 - **Registrazione** in WAV 24 bit o 32 bit float, scritta sul disco mentre si registra: anche se il programma o il computer si spengono di colpo, l'audio resta e viene riparato al successivo avvio.
 - **Pausa / Riprendi** nello stesso file, con una dissolvenza di 10 ms ai punti di pausa contro i clic; **Scarta** sposta la registrazione nel cestino.
 - **Bozze automatiche:** niente "salva progetto"; ogni registrazione si ritrova nell'elenco delle bozze.
+- **Apri in AudioOptimizer:** dall'elenco delle bozze apre la registrazione in AudioOptimizer (dalla 1.8.1 già caricata) per restauro, divisione in brani e suono.
 - **Esporta:** master in 24 bit o 32 bit float alla frequenza della registrazione (copia identica al bit se il formato è lo stesso) e **copia CD 16 bit / 44,1 kHz** con ricampionamento di alta qualità (piatto fino a circa 20 kHz, oltre 100 dB di attenuazione sopra 22,05 kHz) e dither TPDF.
 
 Le registrazioni vanno in `Documenti/AudioLab VinylRecord` (si può cambiare dal programma).
+
+## Novità della 0.3.2 e 0.3.3
+
+- Pulsante **Apri in AudioOptimizer** sotto le bozze; AudioOptimizer viene cercato da solo (accanto a VinylRecord, Documenti, Scrivania, Download, Applicazioni) oppure si indica una volta e viene ricordato (Informazioni → Impostazioni). Serve AudioOptimizer 1.8.1 o più recente per avere il file già caricato.
+- I menu del riquadro Ingresso non si schiacciano più quando compare un messaggio lungo.
+- La finestra si adatta agli schermi bassi (per esempio 1366×768): se lo spazio non basta il contenuto scorre.
 
 ## Novità della 0.3 e 0.3.1
 

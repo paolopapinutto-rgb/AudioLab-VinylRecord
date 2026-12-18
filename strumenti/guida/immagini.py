@@ -141,7 +141,7 @@ def salva(widget, nome):
 
 
 f = main.Finestra(imp, reg)
-f.resize(940, 900)
+f.resize(960, 1000)
 f.show()
 aspetta(1.5)
 salva(f, "finestra.png")
