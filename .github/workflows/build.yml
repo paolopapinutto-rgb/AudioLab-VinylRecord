@@ -128,10 +128,33 @@ jobs:
           Compress-Archive -Path dist/VinylRecord/app -DestinationPath VinylRecord_App.zip -Force
           Get-Item VinylRecord_Windows.zip, VinylRecord_App.zip | Format-Table Name, Length
 
+      # installatore: VinylRecord_Setup.exe (Inno Setup), provato con un'installazione vera
+      - name: Installatore (Setup.exe)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $v = (Select-String -Path src/main.py -Pattern '^VERSIONE = "(.*)"').Matches[0].Groups[1].Value
+          & $iscc /Q "/DVersione=$v" installatore\VinylRecord.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup non riuscito" }
+          Get-Item VinylRecord_Setup.exe | Format-Table Name, Length
+          # prova: installazione silenziosa, avvio, disinstallazione
+          $dir = Join-Path $env:RUNNER_TEMP "prova installazione"
+          Start-Process -FilePath .\VinylRecord_Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$dir`"" -Wait
+          $vi = Join-Path $env:RUNNER_TEMP "vi.txt"
+          Start-Process -FilePath (Join-Path $dir "VinylRecord.exe") -ArgumentList "--versione","`"$vi`"" -Wait
+          Get-Content $vi
+          if (-not (Select-String -Path $vi -Pattern "^origine cartella app$" -Quiet)) { throw "Il programma installato non parte" }
+          Start-Process -FilePath (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path (Join-Path $dir "VinylRecord.exe")); $i++) { Start-Sleep 1 }
+          if (Test-Path (Join-Path $dir "VinylRecord.exe")) { throw "La disinstallazione non ha tolto il programma" }
+          "Installazione e disinstallazione provate"
+
       - uses: actions/upload-artifact@v4
         with:
           name: VinylRecord_Windows
           path: |
+            VinylRecord_Setup.exe
             VinylRecord_Windows.zip
             VinylRecord_App.zip
             Finestra_Windows.png
@@ -141,7 +164,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/pubblica_sviluppo.sh VinylRecord_Windows.zip VinylRecord_App.zip src/Guida_VinylRecord.pdf
+        run: bash .github/scripts/pubblica_sviluppo.sh VinylRecord_Setup.exe VinylRecord_Windows.zip VinylRecord_App.zip src/Guida_VinylRecord.pdf
 
   mac:
     name: Mac ${{ matrix.label }}
@@ -257,10 +280,22 @@ jobs:
       - name: Pacchetto
         run: ditto -c -k --sequesterRsrc pacchetto "VinylRecord_Mac_${{ matrix.label }}.zip"
 
+      # immagine disco: la cartella VinylRecord accanto al collegamento ad Applicazioni
+      - name: Immagine disco (.dmg)
+        run: |
+          rm -rf dmg && mkdir dmg
+          ditto pacchetto/VinylRecord dmg/VinylRecord
+          ln -s /Applications dmg/Applicazioni
+          hdiutil create -volname "VinylRecord" -srcfolder dmg -fs HFS+ -format UDZO -ov \
+            "VinylRecord_Mac_${{ matrix.label }}.dmg"
+          hdiutil verify "VinylRecord_Mac_${{ matrix.label }}.dmg"
+          ls -la "VinylRecord_Mac_${{ matrix.label }}.dmg"
+
       - uses: actions/upload-artifact@v4
         with:
           name: VinylRecord_Mac_${{ matrix.label }}
           path: |
+            VinylRecord_Mac_${{ matrix.label }}.dmg
             VinylRecord_Mac_${{ matrix.label }}.zip
             Finestra_Mac.png
           retention-days: 7
@@ -268,4 +303,4 @@ jobs:
       - name: Pubblica in "Versione di sviluppo"
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/pubblica_sviluppo.sh "VinylRecord_Mac_${{ matrix.label }}.zip"
+        run: bash .github/scripts/pubblica_sviluppo.sh "VinylRecord_Mac_${{ matrix.label }}.dmg" "VinylRecord_Mac_${{ matrix.label }}.zip"

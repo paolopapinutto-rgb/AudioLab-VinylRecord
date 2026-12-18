@@ -170,17 +170,26 @@ def contenuto():
     s.append(P("2. Installazione", "h1"))
     s.append(tabella([
         ["Sistema", "File da scaricare"],
-        ["Windows 10/11 (64 bit)", "VinylRecord_Windows.zip"],
-        ["Mac Intel (macOS 10.15 Catalina o più recente)", "VinylRecord_Mac_Intel.zip"],
-        ["Mac con chip M1, M2, M3… (macOS 12.3 o più recente)", "VinylRecord_Mac_AppleSilicon.zip"],
-    ], [85 * mm, LARGH - 85 * mm]))
+        ["Windows 10/11 (64 bit)", "VinylRecord_Setup.exe (installatore) o VinylRecord_Windows.zip"],
+        ["Mac Intel (macOS 10.15 Catalina o più recente)", "VinylRecord_Mac_Intel.dmg o .zip"],
+        ["Mac con chip M1, M2, M3… (macOS 12.3 o più recente)", "VinylRecord_Mac_AppleSilicon.dmg o .zip"],
+    ], [72 * mm, LARGH - 72 * mm]))
     s.append(P("I file sono nella pagina Releases del progetto su GitHub.", "p"))
     s.append(P("Windows", "h2"))
-    s.append(P("Estrai lo zip dove vuoi (per esempio in Documenti) e avvia <b>VinylRecord.exe</b>."))
+    s.extend(punti(
+        "Avvia <b>VinylRecord_Setup.exe</b> e segui i passi: crea il collegamento nel menu Start (e, se "
+        "vuoi, sul desktop) e non chiede la password di amministratore, perché installa nella cartella "
+        "del tuo utente (così anche il pulsante Aggiorna può lavorare).",
+        "Se compare «Windows ha protetto il PC»: <b>Ulteriori informazioni</b> → <b>Esegui comunque</b> "
+        "(il programma non è firmato).",
+        "Per toglierlo: Impostazioni → App → AudioLab VinylRecord → Disinstalla. Bozze e registrazioni "
+        "in Documenti restano.",
+        "In alternativa: estrai lo zip dove vuoi e avvia <b>VinylRecord.exe</b>.",
+    ))
     s.append(P("Mac", "h2"))
     s.extend(punti(
-        "Estrai lo zip e sposta la cartella VinylRecord col Finder dove vuoi tenerla (per esempio in "
-        "Applicazioni) <b>prima</b> di aprirla.",
+        "Apri il file <b>.dmg</b> e trascina la cartella VinylRecord su <b>Applicazioni</b> (oppure "
+        "estrai lo zip e sposta la cartella col Finder dove vuoi tenerla) <b>prima</b> di aprirla.",
         "La prima volta: tasto destro su VinylRecord.app → <b>Apri</b> → <b>Apri</b> (l'app non è firmata "
         "da Apple).",
         "Quando macOS chiede di usare il <b>microfono</b> rispondi <b>OK</b>: è il permesso per gli "

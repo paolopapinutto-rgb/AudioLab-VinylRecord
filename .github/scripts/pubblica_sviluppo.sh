@@ -50,10 +50,10 @@ NOTE="Ultima versione compilata dal ramo main: **App $VERSIONE**, richiede **bas
 **Hai già la base $BASE_MINIMA o più nuova?** (la vedi in alto a destra nel programma: «versione … · base …»)
 Scarica solo [VinylRecord_App.zip]($URL/VinylRecord_App.zip) (meno di 1 MB) ed estrailo dentro la cartella VinylRecord, sostituendo i file della cartella app.
 
-**Prima installazione o base più vecchia:** scarica il pacchetto completo (contiene la base $BASE e l'app $VERSIONE):
-- Windows: [VinylRecord_Windows.zip]($URL/VinylRecord_Windows.zip)
-- Mac Intel: [VinylRecord_Mac_Intel.zip]($URL/VinylRecord_Mac_Intel.zip)
-- Mac Apple Silicon (M1, M2…): VinylRecord_Mac_AppleSilicon.zip, se presente qui sotto (si compila su richiesta)
+**Prima installazione o base più vecchia:** scarica il programma completo (contiene la base $BASE e l'app $VERSIONE):
+- Windows: installatore [VinylRecord_Setup.exe]($URL/VinylRecord_Setup.exe) (oppure lo zip [VinylRecord_Windows.zip]($URL/VinylRecord_Windows.zip))
+- Mac Intel: immagine disco [VinylRecord_Mac_Intel.dmg]($URL/VinylRecord_Mac_Intel.dmg) (oppure lo zip [VinylRecord_Mac_Intel.zip]($URL/VinylRecord_Mac_Intel.zip))
+- Mac Apple Silicon (M1, M2…): VinylRecord_Mac_AppleSilicon.dmg / .zip, se presenti qui sotto (si compilano su richiesta)
 
 L'aggiornamento VinylRecord_App.zip è lo stesso per Windows e Mac.
 

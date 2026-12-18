@@ -6,17 +6,17 @@ Registrazione dei dischi in vinile (e, su Windows, del suono del computer o di u
 
 | Sistema | File |
 |---|---|
-| Windows 10/11 (64 bit) | **VinylRecord_Windows.zip** |
-| Mac Intel (macOS 10.15 Catalina o più recente) | **VinylRecord_Mac_Intel.zip** |
-| Mac con chip M1, M2, M3, M4… (macOS 12.3 o più recente) | **VinylRecord_Mac_AppleSilicon.zip** |
+| Windows 10/11 (64 bit) | **VinylRecord_Setup.exe** (installatore) oppure VinylRecord_Windows.zip |
+| Mac Intel (macOS 10.15 Catalina o più recente) | **VinylRecord_Mac_Intel.dmg** oppure VinylRecord_Mac_Intel.zip |
+| Mac con chip M1, M2, M3, M4… (macOS 12.3 o più recente) | **VinylRecord_Mac_AppleSilicon.dmg** oppure VinylRecord_Mac_AppleSilicon.zip |
 | Aggiornamento (chi ha già la base 2, Windows e Mac) | **VinylRecord_App.zip** |
 | Guida all'uso (PDF, 10 pagine, con le immagini) | **Guida_VinylRecord.pdf** |
 
 Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M…" = Apple Silicon, "Processore Intel…" = Intel.
 
-**Windows:** estrai lo zip dove vuoi (per esempio in Documenti) e avvia `VinylRecord.exe`.
+**Windows:** avvia `VinylRecord_Setup.exe` e segui i passi: crea il collegamento nel menu Start (e, se vuoi, sul desktop), non chiede la password di amministratore e si disinstalla da Impostazioni → App. Se compare «Windows ha protetto il PC» scegli «Ulteriori informazioni» → «Esegui comunque» (il programma non è firmato). In alternativa estrai lo zip dove vuoi e avvia `VinylRecord.exe`.
 
-**Mac:** estrai lo zip, sposta la cartella VinylRecord col Finder dove vuoi tenerla (per esempio in Applicazioni), poi la prima volta tasto destro su VinylRecord.app → Apri → Apri (l'app non è firmata da Apple). Quando macOS chiede di usare il **microfono** rispondi OK: è il permesso per gli ingressi della scheda audio, senza il quale la registrazione esce muta. Se macOS dice che l'app "è danneggiata", apri il Terminale e scrivi `xattr -dr com.apple.quarantine ` seguito dalla cartella VinylRecord trascinata nella finestra, poi Invio.
+**Mac:** apri il file `.dmg` e trascina la cartella VinylRecord su Applicazioni (oppure estrai lo zip e sposta la cartella col Finder), poi la prima volta tasto destro su VinylRecord.app → Apri → Apri (l'app non è firmata da Apple). Quando macOS chiede di usare il **microfono** rispondi OK: è il permesso per gli ingressi della scheda audio, senza il quale la registrazione esce muta. Se macOS dice che l'app "è danneggiata", apri il Terminale e scrivi `xattr -dr com.apple.quarantine ` seguito dalla cartella VinylRecord trascinata nella finestra, poi Invio.
 
 ## Cosa fa
 
