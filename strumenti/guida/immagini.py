@@ -175,6 +175,8 @@ f._mostra_ingresso(dispositivi.messaggio_errore(
 salva(f, "errore.png")
 
 b = bozze.elenco(radice)[0]
+imp.set("contenitore_cd", "flac")
+imp.set("esporta_mp3", True)
 d = finestra_esporta.FinestraEsporta(b, imp, f)
 d.show()
 salva(d, "esporta.png")

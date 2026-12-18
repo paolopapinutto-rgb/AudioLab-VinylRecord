@@ -21,6 +21,9 @@ PREDEFINITE = {
     "esporta_master": True,
     "esporta_cd": True,
     "formato_master": "",      # pcm24 / float32 (vuoto = come la registrazione)
+    "contenitore_master": "wav",       # wav / flac / aiff
+    "contenitore_cd": "wav",           # wav / flac / aiff
+    "esporta_mp3": False,
     "controlla_aggiornamenti": True,   # controllo silenzioso all'avvio (si collega a GitHub)
     "percorso_audiooptimizer": "",     # exe (Windows) o .app (Mac); vuoto = cercato da solo
 }

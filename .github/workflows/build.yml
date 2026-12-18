@@ -81,7 +81,7 @@ jobs:
           python -m PyInstaller --noconfirm --clean --windowed --name VinylRecord \
             --icon assets/icona/icona.ico \
             --paths src $(for m in $MODULI_APP; do echo --hidden-import $m; done) \
-            --hidden-import sounddevice --collect-binaries _sounddevice_data --hidden-import scipy.signal \
+            --hidden-import sounddevice --collect-binaries _sounddevice_data --hidden-import scipy.signal --hidden-import soundfile --collect-binaries _soundfile_data \
             $(for m in $ESCLUSI; do echo --exclude-module $m; done) \
             base/avvio.py
           python .github/scripts/alleggerisci.py dist/VinylRecord
@@ -184,7 +184,7 @@ jobs:
           python -m PyInstaller --noconfirm --clean --windowed --name VinylRecord \
             --osx-bundle-identifier it.audiolab.vinylrecord --icon assets/icona/icona.icns \
             --paths src $(for m in $MODULI_APP; do echo --hidden-import $m; done) \
-            --hidden-import sounddevice --collect-binaries _sounddevice_data --hidden-import scipy.signal \
+            --hidden-import sounddevice --collect-binaries _sounddevice_data --hidden-import scipy.signal --hidden-import soundfile --collect-binaries _soundfile_data \
             $(for m in $ESCLUSI; do echo --exclude-module $m; done) \
             base/avvio.py
           python .github/scripts/alleggerisci.py dist/VinylRecord.app

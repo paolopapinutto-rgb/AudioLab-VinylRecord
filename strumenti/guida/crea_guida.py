@@ -154,7 +154,8 @@ def contenuto():
         "Registrazione in WAV <b>24 bit</b> o <b>32 bit float</b>, da 44,1 a 192 kHz.",
         "Il file viene scritto <b>mentre registri</b>: se il computer si spegne, l'audio resta.",
         "<b>Pausa</b>, <b>Scarta</b> e <b>bozze automatiche</b>: niente «salva progetto».",
-        "<b>Esporta</b> il master e la <b>copia CD 16 bit / 44,1 kHz</b> con dither.",
+        "<b>Esporta</b> il master e la <b>copia CD 16 bit / 44,1 kHz</b> con dither, in WAV, FLAC o AIFF, "
+        "e l'<b>MP3 320 kbps</b>.",
         "Su Windows registra anche il <b>suono del computer</b> o una <b>singola app</b> (capitolo 7).",
     ))
     s.append(immagine("finestra.png", larghezza=LARGH * 0.82,
@@ -360,11 +361,14 @@ def contenuto():
     s.append(immagine("esporta_fatto.png", larghezza=LARGH * 0.7,
                       didascalia="La finestra Esporta, a lavoro finito."))
     s.extend(punti(
-        "<b>Master</b>: WAV alla frequenza della registrazione, in 24 bit o 32 bit float. Se scegli il "
-        "formato con cui hai registrato è una <b>copia identica</b>, bit per bit.",
-        "<b>Copia CD</b>: 16 bit / 44,1 kHz. Ricampionamento di alta qualità (piatto fino a circa 20 kHz, "
+        "<b>Master</b>: alla frequenza della registrazione, in <b>WAV</b>, <b>FLAC</b> o <b>AIFF</b>, "
+        "24 bit o 32 bit float (il FLAC arriva a 24 bit). In WAV con il formato con cui hai registrato "
+        "è una <b>copia identica</b>, bit per bit.",
+        "<b>Copia CD</b>: 16 bit / 44,1 kHz, in WAV, FLAC o AIFF. Ricampionamento di alta qualità (piatto fino a circa 20 kHz, "
         "oltre 100 dB di attenuazione sopra 22,05 kHz) e <b>dither TPDF</b>, che evita la distorsione "
         "sulle parti piano e sulle sfumature.",
+        "<b>MP3 320 kbps</b> (bitrate costante, 44,1 kHz) per telefono, chiavetta e auto. Nei FLAC e "
+        "negli MP3 il nome della bozza diventa il titolo del brano.",
         "I file vanno in <b>Documenti/AudioLab VinylRecord/Esportati</b> (o nella cartella che scegli) con il "
         "nome della bozza, per esempio «Artista - Album lato A - CD 16bit 44,1 kHz.wav».",
         "Barra di avanzamento e <b>Annulla</b>: un'esportazione annullata non lascia file a metà. Un lato "

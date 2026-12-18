@@ -1,6 +1,6 @@
 """Finestra «Esporta»: crea il master e/o la copia CD 16 bit / 44,1 kHz di una bozza.
 
-Il lavoro gira in un thread a parte; la finestra legge l'avanzamento con un
+Formati: WAV, FLAC, AIFF e MP3 320 kbps. Il lavoro gira in un thread a parte; la finestra legge l'avanzamento con un
 timer, così l'interfaccia resta libera e si può annullare.
 """
 
@@ -10,7 +10,7 @@ import threading
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFileDialog, QHBoxLayout,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QSizePolicy, QFileDialog, QHBoxLayout,
                                QLabel, QProgressBar, QPushButton, QVBoxLayout)
 
 import bozze
@@ -31,7 +31,7 @@ class FinestraEsporta(QDialog):
         self._fatte = None          # scelte dell'ultima esportazione riuscita
         d = bozza.dati
         self.setWindowTitle("Esporta")
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(580)
         v = QVBoxLayout(self)
         v.setContentsMargins(20, 18, 20, 18)
         v.setSpacing(10)
@@ -46,7 +46,7 @@ class FinestraEsporta(QDialog):
         v.addWidget(info)
 
         # master
-        self.chk_master = QCheckBox("Master in WAV, a %s kHz come la registrazione" %
+        self.chk_master = QCheckBox("Master, a %s kHz come la registrazione" %
                                     ("%g" % (d["frequenza"] / 1000.0)).replace(".", ","))
         self.chk_master.setChecked(imp.get("esporta_master"))
         v.addWidget(self.chk_master)
@@ -67,9 +67,14 @@ class FinestraEsporta(QDialog):
             self.gruppo.addButton(b)
             self.btn_fmt[chiave] = b
             riga.addWidget(b)
+        riga.addSpacing(10)
+        self.cb_master = self._combo_contenitore(("wav", "flac", "aiff"),
+                                                 imp.get("contenitore_master"))
+        riga.addWidget(self.cb_master)
         riga.addSpacing(12)
         self.lbl_copia = QLabel("")
         self.lbl_copia.setObjectName("etichetta")
+        self.lbl_copia.setWordWrap(True)
         riga.addWidget(self.lbl_copia)
         riga.addStretch(1)
         v.addLayout(riga)
@@ -80,7 +85,18 @@ class FinestraEsporta(QDialog):
         self.chk_cd.setToolTip("Ricampionamento di alta qualità (piatto fino a 20 kHz) e dither "
                                "TPDF, che evita la distorsione sulle parti piano e sulle "
                                "sfumature.")
-        v.addWidget(self.chk_cd)
+        riga_cd = QHBoxLayout()
+        riga_cd.setSpacing(10)
+        riga_cd.addWidget(self.chk_cd)
+        self.cb_cd = self._combo_contenitore(("wav", "flac", "aiff"), imp.get("contenitore_cd"))
+        riga_cd.addWidget(self.cb_cd)
+        riga_cd.addStretch(1)
+        v.addLayout(riga_cd)
+
+        # MP3
+        self.chk_mp3 = QCheckBox("MP3 320 kbps (44,1 kHz), per telefono, chiavetta e auto")
+        self.chk_mp3.setChecked(imp.get("esporta_mp3"))
+        v.addWidget(self.chk_mp3)
 
         # cartella
         riga = QHBoxLayout()
@@ -121,14 +137,30 @@ class FinestraEsporta(QDialog):
         pulsanti.addWidget(self.btn_esporta)
         v.addLayout(pulsanti)
 
-        for w in (self.chk_master, self.chk_cd):
+        for w in (self.chk_master, self.chk_cd, self.chk_mp3):
             w.toggled.connect(self._aggiorna)
+        for cb in (self.cb_master, self.cb_cd):
+            cb.currentIndexChanged.connect(self._aggiorna)
         self.gruppo.buttonClicked.connect(self._aggiorna)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._controlla)
         self._aggiorna()
 
     # ------------------------------------------------------------
+    def _combo_contenitore(self, chiavi, voluto):
+        cb = QComboBox()
+        cb.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        cb.setFixedWidth(100)
+        for k in chiavi:
+            cb.addItem(esporta.CONTENITORI[k][2], k)
+        i = cb.findData(voluto)
+        cb.setCurrentIndex(max(0, i))
+        return cb
+
+    def formato_master_effettivo(self):
+        """Formato del master nel contenitore scelto (il FLAC non ha 32 bit float)."""
+        return esporta.formato_ammesso(self.cb_master.currentData(), self.formato_master())
+
     def formato_master(self):
         for k, b in self.btn_fmt.items():
             if b.isChecked():
@@ -136,13 +168,26 @@ class FinestraEsporta(QDialog):
         return "pcm24"
 
     def _aggiorna(self, *_):
-        for b in self.btn_fmt.values():
-            b.setEnabled(self.chk_master.isChecked() and self._thread is None)
-        uguale = self.formato_master() == self.bozza.dati.get("formato")
-        self.lbl_copia.setText("copia identica della registrazione" if uguale else
-                               "convertito dal %s" % wavlive.FORMATI.get(
-                                   self.bozza.dati.get("formato"), ("", "", "?"))[2])
-        qualcosa = self.chk_master.isChecked() or self.chk_cd.isChecked()
+        libero = self._thread is None
+        flac = self.cb_master.currentData() == "flac"
+        for k, b in self.btn_fmt.items():
+            b.setEnabled(self.chk_master.isChecked() and libero and not (flac and k == "float32"))
+        self.cb_master.setEnabled(self.chk_master.isChecked() and libero)
+        self.cb_cd.setEnabled(self.chk_cd.isChecked() and libero)
+        self.chk_mp3.setEnabled(libero)
+        effettivo = self.formato_master_effettivo()
+        registrato = self.bozza.dati.get("formato")
+        if flac and self.formato_master() == "float32":
+            testo = "il FLAC arriva a 24 bit"
+        elif self.cb_master.currentData() == "wav" and effettivo == registrato:
+            testo = "copia identica della registrazione"
+        elif effettivo == registrato:
+            testo = "stessi campioni della registrazione"
+        else:
+            testo = "convertito dal %s" % wavlive.FORMATI.get(registrato, ("", "", "?"))[2]
+        self.lbl_copia.setText(testo)
+        qualcosa = (self.chk_master.isChecked() or self.chk_cd.isChecked() or
+                    self.chk_mp3.isChecked())
         gia_fatto = self._fatte is not None
         uguali = gia_fatto and self._scelte() == self._fatte
         self.btn_esporta.setEnabled(self._thread is None and qualcosa and not uguali)
@@ -153,8 +198,9 @@ class FinestraEsporta(QDialog):
                          self.btn_esporta if gia_fatto else self.btn_chiudi)
 
     def _scelte(self):
-        return (self.chk_master.isChecked(), self.formato_master(), self.chk_cd.isChecked(),
-                self.lbl_cartella.text())
+        return (self.chk_master.isChecked(), self.formato_master_effettivo(),
+                self.cb_master.currentData(), self.chk_cd.isChecked(), self.cb_cd.currentData(),
+                self.chk_mp3.isChecked(), self.lbl_cartella.text())
 
     def _principale(self, primo, secondo):
         if primo.objectName() == "primario":
@@ -188,8 +234,13 @@ class FinestraEsporta(QDialog):
         master = self.formato_master() if self.chk_master.isChecked() else None
         self.imp.set("esporta_master", self.chk_master.isChecked())
         self.imp.set("esporta_cd", self.chk_cd.isChecked())
+        self.imp.set("esporta_mp3", self.chk_mp3.isChecked())
+        self.imp.set("contenitore_master", self.cb_master.currentData())
+        self.imp.set("contenitore_cd", self.cb_cd.currentData())
         self.imp.set("formato_master", self.formato_master())
-        da_fare = esporta.lavori(self.bozza, cartella, master, self.chk_cd.isChecked())
+        da_fare = esporta.lavori(self.bozza, cartella, master, self.chk_cd.isChecked(),
+                                 self.cb_master.currentData(), self.cb_cd.currentData(),
+                                 self.chk_mp3.isChecked())
         for lav in da_fare:
             lav["percorso"] = esporta.nome_libero(lav["percorso"])
         self._annulla = False
@@ -197,7 +248,8 @@ class FinestraEsporta(QDialog):
         self._risultato = None
         self._scelte_in_corso = self._scelte()
         self._thread = threading.Thread(target=self._lavora, args=(da_fare,), daemon=True)
-        for w in (self.chk_master, self.chk_cd, self.btn_cartella):
+        for w in (self.chk_master, self.chk_cd, self.chk_mp3, self.cb_master, self.cb_cd,
+                  self.btn_cartella):
             w.setEnabled(False)
         self.btn_apri.setVisible(False)
         self.btn_chiudi.setText("Annulla")
@@ -212,13 +264,14 @@ class FinestraEsporta(QDialog):
         fatti = []
         try:
             for i, lav in enumerate(da_fare):
-                self._passo = ("Master" if lav["tipo"] == "master" else "Copia CD") + \
+                self._passo = {"master": "Master", "cd": "Copia CD", "mp3": "MP3"}[lav["tipo"]] + \
                     " (%d di %d)" % (i + 1, len(da_fare))
 
                 def avanza(f, i=i):
                     self._frazione = (i + f) / len(da_fare)
                 r = esporta.esporta(self.bozza.wav, lav["percorso"], lav["formato"], lav["sr"],
-                                    lav["dither"], avanza, lambda: self._annulla)
+                                    lav["dither"], avanza, lambda: self._annulla,
+                                    contenitore=lav["contenitore"], titolo=lav["titolo"])
                 fatti.append(dict(lav, **r))
             self._risultato = ("ok", fatti)
         except esporta.Annullato:

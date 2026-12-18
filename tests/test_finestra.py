@@ -258,3 +258,30 @@ def test_apri_in_audiooptimizer(tmp_path, monkeypatch):
     assert aperti == [("/finto/AudioOptimizer.exe", b.wav)]
     assert "AudioOptimizer" in f.lbl_info.text()
     f.close()
+
+
+def test_esporta_flac_e_mp3_dalla_finestra(tmp_path, monkeypatch):
+    import numpy as np
+    import bozze
+    import finestra_esporta
+    import wavlive
+    app, f = _finestra(tmp_path, monkeypatch)
+    b = bozze.nuova(str(tmp_path), "Lato C", 48000, "float32", 2)
+    w = wavlive.WavLive(b.wav, 48000, 2, "float32")
+    w.scrivi(np.zeros((48000, 2), dtype=np.float32))
+    w.chiudi()
+    b.aggiorna(stato="completa", durata=1.0)
+    d = finestra_esporta.FinestraEsporta(bozze.apri(b.cartella), f.imp, f)
+    d.cb_master.setCurrentIndex(d.cb_master.findData("flac"))
+    assert not d.btn_fmt["float32"].isEnabled() and "24 bit" in d.lbl_copia.text()
+    d.cb_cd.setCurrentIndex(d.cb_cd.findData("aiff"))
+    d.chk_mp3.setChecked(True)
+    d.avvia()
+    d.aspetta()
+    assert "Fatto" in d.lbl_stato.text(), d.lbl_stato.text()
+    assert sorted(os.listdir(f.imp.cartella_esporta())) == [
+        "Lato C - CD 16bit 44,1 kHz.aiff", "Lato C - MP3 320 kbps.mp3",
+        "Lato C - master 24bit 48 kHz.flac"]
+    assert f.imp.get("contenitore_master") == "flac" and f.imp.get("esporta_mp3")
+    d.close()
+    f.close()

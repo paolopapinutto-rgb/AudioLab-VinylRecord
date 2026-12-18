@@ -39,7 +39,7 @@ Cartella predefinita: `Documenti\AudioLab VinylRecord\Bozze`
 
 ## Tecnologie
 
-- Python 3, PySide6 (interfaccia), numpy, scipy (ricampionamento)
+- Python 3, PySide6 (interfaccia), numpy, scipy (ricampionamento), soundfile / libsndfile (FLAC, AIFF, MP3)
 - sounddevice / PortAudio, nella versione con ASIO inclusa nel pacchetto per Windows
 
 ## Base e app

@@ -1,6 +1,6 @@
 """Avvio di VinylRecord (la "base").
 
-L'exe contiene Python, Qt, numpy, scipy, sounddevice (con ASIO) e una copia interna del
+L'exe contiene Python, Qt, numpy, scipy, soundfile (FLAC, AIFF, MP3), sounddevice (con ASIO) e una copia interna del
 programma. All'avvio, se accanto all'exe c'è la cartella `app` con un
 aggiornamento compatibile, viene usato il codice di quella cartella; se
 manca, o richiede una base più nuova, o non si avvia, si usa la copia interna.
@@ -14,7 +14,7 @@ import sys
 
 os.environ.setdefault("SD_ENABLE_ASIO", "1")  # PortAudio con ASIO (Windows)
 
-BASE_VERSIONE = 2
+BASE_VERSIONE = 3
 LINK_COMPLETO = ("https://github.com/paolopapinutto-rgb/AudioLab-VinylRecord/"
                  "releases/tag/sviluppo")
 MODULI_APP = ("main", "tema", "impostazioni", "dispositivi", "registratore", "wavlive", "bozze",

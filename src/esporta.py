@@ -6,6 +6,10 @@
 - Copia CD: 16 bit / 44,1 kHz. Ricampionamento polifase con filtro di Kaiser
   molto ripido (banda passante piatta fino a circa 20 kHz, attenuazione oltre
   100 dB sopra 22,05 kHz) e dither TPDF prima del passaggio a 16 bit.
+- MP3 320 kbps (bitrate costante) a 44,1 kHz, dallo stesso ricampionamento.
+
+Contenitori: WAV (scritto da wavlive), FLAC, AIFF e MP3 (scritti con
+soundfile / libsndfile). Nei FLAC e negli MP3 il nome della bozza va nel titolo.
 
 Si lavora a blocchi: anche un lato intero a 192 kHz non riempie la memoria.
 Il file viene scritto con un nome provvisorio e rinominato solo alla fine,
@@ -27,8 +31,58 @@ TAGLIO_HZ = 21000.0       # centro della zona di transizione (per l'uscita a 44,
 LARGHEZZA_HZ = 2100.0     # banda passante fino a ~19,95 kHz, arresto da ~22,05 kHz
 
 
+CONTENITORI = {
+    # nome: (estensione, formati campione ammessi, descrizione)
+    "wav": (".wav", ("pcm16", "pcm24", "float32"), "WAV"),
+    "flac": (".flac", ("pcm16", "pcm24"), "FLAC"),
+    "aiff": (".aiff", ("pcm16", "pcm24", "float32"), "AIFF"),
+    "mp3": (".mp3", ("mp3",), "MP3"),
+}
+_SOTTOTIPI = {"pcm16": "PCM_16", "pcm24": "PCM_24", "float32": "FLOAT"}
+
+
 class Annullato(Exception):
     pass
+
+
+def formato_ammesso(contenitore, formato):
+    """Il formato campione più vicino che il contenitore accetta (FLAC non ha float:
+    si passa a 24 bit)."""
+    ammessi = CONTENITORI[contenitore][1]
+    if formato in ammessi:
+        return formato
+    return "pcm24" if "pcm24" in ammessi else ammessi[0]
+
+
+class _ScrittoreSF:
+    """FLAC, AIFF e MP3 con soundfile, con la stessa interfaccia di WavLive."""
+
+    def __init__(self, percorso, rate, canali, contenitore, formato, titolo=""):
+        import soundfile as sf
+        if contenitore == "mp3":
+            self.f = sf.SoundFile(percorso, "w", int(rate), int(canali), format="MP3",
+                                  subtype="MPEG_LAYER_III", compression_level=0.0,
+                                  bitrate_mode="CONSTANT")
+        else:
+            self.f = sf.SoundFile(percorso, "w", int(rate), int(canali),
+                                  format=contenitore.upper(), subtype=_SOTTOTIPI[formato])
+        if titolo:
+            try:
+                self.f.title = titolo
+            except Exception:
+                pass
+        self.frame = 0
+
+    def scrivi(self, blocco):
+        a = np.asarray(blocco, dtype=np.float64)
+        self.f.write(np.clip(a, -1.0, 1.0))
+        self.frame += len(a)
+        return True
+
+    def chiudi(self):
+        if self.f is not None:
+            self.f.close()
+            self.f = None
 
 
 # ---------------------------------------------------------------- ricampionamento
@@ -115,22 +169,24 @@ def _khz(sr):
 
 
 def esporta(sorgente, destinazione, formato, sr_out=None, dither=False,
-            avanzamento=None, annullato=None, seme=None):
-    """Scrive `destinazione` da `sorgente` nel formato e frequenza chiesti.
+            avanzamento=None, annullato=None, seme=None, contenitore="wav", titolo=""):
+    """Scrive `destinazione` da `sorgente` nel formato e frequenza chiesti
+    (contenitore: wav, flac, aiff o mp3; per mp3 il formato è "mp3").
 
     avanzamento(frazione) viene chiamata durante il lavoro; se annullato()
     diventa vera l'esportazione si ferma con Annullato.
     Restituisce dict con frame scritti e campioni tagliati (sopra 0 dBFS)."""
     avanzamento = avanzamento or (lambda f: None)
     annullato = annullato or (lambda: False)
-    provvisorio = destinazione + ".parziale"
+    base_d, est_d = os.path.splitext(destinazione)
+    provvisorio = base_d + ".parziale" + est_d     # l'estensione resta (serve a libsndfile)
     info_src = wavlive.leggi_info(sorgente)
     sr_in = info_src["rate"]
     sr_out = int(sr_out or sr_in)
     tagliati = 0
 
     # stesso formato e frequenza: copia identica
-    if sr_out == sr_in and info_src["formato"] == formato and not dither:
+    if contenitore == "wav" and sr_out == sr_in and info_src["formato"] == formato and not dither:
         shutil.copyfile(sorgente, provvisorio)
         os.replace(provvisorio, destinazione)
         avanzamento(1.0)
@@ -140,7 +196,10 @@ def esporta(sorgente, destinazione, formato, sr_out=None, dither=False,
     w = None
     try:
         with wavlive.Lettore(sorgente) as r:
-            w = wavlive.WavLive(provvisorio, sr_out, r.canali, formato)
+            if contenitore == "wav":
+                w = wavlive.WavLive(provvisorio, sr_out, r.canali, formato)
+            else:
+                w = _ScrittoreSF(provvisorio, sr_out, r.canali, contenitore, formato, titolo)
             if sr_out == sr_in:
                 def pezzi():
                     for k in range(0, r.frame, BLOCCO):
@@ -153,7 +212,7 @@ def esporta(sorgente, destinazione, formato, sr_out=None, dither=False,
                     raise Annullato()
                 if dither:
                     y = dither_tpdf(y, rng, 16 if formato == "pcm16" else 24)
-                if formato != "float32":
+                if formato not in ("float32",):
                     tagliati += int(np.count_nonzero(np.abs(y) >= 1.0))
                 if not w.scrivi(y):
                     raise OSError("il file supera i 4 GB")
@@ -177,19 +236,30 @@ def esporta(sorgente, destinazione, formato, sr_out=None, dither=False,
     return {"frame": frame, "tagliati": tagliati, "copia": False}
 
 
-def lavori(bozza, cartella, master=None, cd=False):
-    """Elenco delle esportazioni da fare: lista di dict (tipo, percorso, formato, sr, dither).
-    master: None, "pcm24" o "float32"."""
+def lavori(bozza, cartella, master=None, cd=False, contenitore_master="wav",
+           contenitore_cd="wav", mp3=False):
+    """Elenco delle esportazioni da fare: lista di dict (tipo, percorso, formato,
+    contenitore, sr, dither, titolo). master: None, "pcm24" o "float32"."""
     d = bozza.dati
     base = nome_base(bozza)
+    titolo = bozza.nome or ""
     out = []
     if master:
-        nome = "%s - master %s %s kHz.wav" % (
-            base, {"pcm24": "24bit", "float32": "32bit float"}[master], _khz(d["frequenza"]))
+        formato = formato_ammesso(contenitore_master, master)
+        nome = "%s - master %s %s kHz%s" % (
+            base, {"pcm24": "24bit", "float32": "32bit float"}[formato], _khz(d["frequenza"]),
+            CONTENITORI[contenitore_master][0])
         out.append({"tipo": "master", "percorso": os.path.join(cartella, nome),
-                    "formato": master, "sr": d["frequenza"], "dither": False})
+                    "formato": formato, "contenitore": contenitore_master,
+                    "sr": d["frequenza"], "dither": False, "titolo": titolo})
     if cd:
-        nome = "%s - CD 16bit 44,1 kHz.wav" % base
+        nome = "%s - CD 16bit 44,1 kHz%s" % (base, CONTENITORI[contenitore_cd][0])
         out.append({"tipo": "cd", "percorso": os.path.join(cartella, nome),
-                    "formato": "pcm16", "sr": FREQ_CD, "dither": True})
+                    "formato": "pcm16", "contenitore": contenitore_cd, "sr": FREQ_CD,
+                    "dither": True, "titolo": titolo})
+    if mp3:
+        nome = "%s - MP3 320 kbps.mp3" % base
+        out.append({"tipo": "mp3", "percorso": os.path.join(cartella, nome),
+                    "formato": "mp3", "contenitore": "mp3", "sr": FREQ_CD,
+                    "dither": False, "titolo": titolo})
     return out

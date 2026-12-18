@@ -105,3 +105,51 @@ def test_nomi(tmp_path):
                     "Artista - Album lato A - CD 16bit 44,1 kHz.wav"]
     (tmp_path / "x.wav").write_bytes(b"")
     assert esporta.nome_libero(str(tmp_path / "x.wav")).endswith("x (2).wav")
+
+
+def test_flac_aiff_mp3(tmp_path):
+    import soundfile as sf
+    x = _toni(96000, 1.0, (1000.0, 23000.0))
+    src = _wav(tmp_path / "r.wav", x, 96000)
+    casi = [("flac", "pcm24", None, "FLAC", "PCM_24", 96000),
+            ("aiff", "float32", None, "AIFF", "FLOAT", 96000),
+            ("flac", "pcm16", 44100, "FLAC", "PCM_16", 44100),
+            ("mp3", "mp3", 44100, "MP3", "MPEG_LAYER_III", 44100)]
+    for cont, fmt, sr, formato, sottotipo, sr_atteso in casi:
+        out = str(tmp_path / ("o_%s_%s.%s" % (cont, fmt, cont)))
+        esporta.esporta(src, out, fmt, sr, dither=(fmt == "pcm16"), contenitore=cont,
+                        titolo="Lato A")
+        i = sf.info(out)
+        assert (i.format, i.subtype, i.samplerate) == (formato, sottotipo, sr_atteso)
+        assert abs(i.duration - 1.0) < 0.06
+        y, s2 = sf.read(out)
+        mezzo = y[s2 // 4:-s2 // 4]
+        assert abs(np.sqrt(2) * mezzo[:, 0].std() - 0.5) < 0.01
+        if cont != "aiff":
+            assert sf.SoundFile(out).title == "Lato A"
+    # nessun file provvisorio rimasto
+    assert not [n for n in os.listdir(tmp_path) if ".parziale" in n]
+
+
+def test_mp3_320_costante(tmp_path):
+    rng = np.random.default_rng(1)
+    x = (0.3 * rng.standard_normal((44100 * 10, 2))).astype(np.float32)
+    src = _wav(tmp_path / "r.wav", x, 44100)
+    out = str(tmp_path / "o.mp3")
+    esporta.esporta(src, out, "mp3", 44100, contenitore="mp3")
+    kbps = os.path.getsize(out) * 8 / 10 / 1000
+    assert 310 < kbps < 330
+
+
+def test_flac_senza_float():
+    assert esporta.formato_ammesso("flac", "float32") == "pcm24"
+    assert esporta.formato_ammesso("aiff", "float32") == "float32"
+
+
+def test_nomi_con_formati(tmp_path):
+    b = bozze.nuova(str(tmp_path), "Lato B", 48000, "float32", 2)
+    lav = esporta.lavori(b, str(tmp_path), "float32", True, "flac", "aiff", True)
+    assert [os.path.basename(x["percorso"]) for x in lav] == [
+        "Lato B - master 24bit 48 kHz.flac", "Lato B - CD 16bit 44,1 kHz.aiff",
+        "Lato B - MP3 320 kbps.mp3"]
+    assert lav[0]["formato"] == "pcm24" and lav[2]["contenitore"] == "mp3"

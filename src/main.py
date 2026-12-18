@@ -7,6 +7,7 @@ Passo 2: esportazione del master e della copia CD 16 bit / 44,1 kHz con dither.
 Informazioni (guida PDF, tema) e Aggiorna (scarica la cartella app da GitHub).
 Sorgenti «Suono del computer» e «singola app» su Windows (vr_cattura.exe).
 Collegamento con AudioOptimizer: apre la bozza scelta per restauro e divisione.
+Esporta anche in FLAC, AIFF e MP3 320 kbps (soundfile / libsndfile, base 3).
 Pausa (stesso file, dissolvenza di 10 ms contro i clic) e Scarta (nel cestino).
 """
 
@@ -38,8 +39,8 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.3.3"
-BASE_MINIMA = 2  # versione minima della base (exe) necessaria a questo codice
+VERSIONE = "0.3.4"
+BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
 
@@ -1166,6 +1167,16 @@ def verifica(file_risultato):
                 f.write(b"\0\0\0\0")
             if wavlive.ripara(p) != sr:
                 raise RuntimeError("riparazione %s non riuscita" % formato)
+        import soundfile
+        for cont, fmt, sr_o in (("flac", "pcm24", None), ("aiff", "float32", None),
+                                ("mp3", "mp3", esporta.FREQ_CD)):
+            uscita = os.path.join(cartella, "prova.%s" % cont)
+            esporta.esporta(p, uscita, fmt, sr_o, contenitore=cont, titolo="Prova")
+            i = soundfile.info(uscita)
+            righe.append("%s: %s %s %d Hz %.2f s" % (cont, i.format, i.subtype, i.samplerate,
+                                                     i.duration))
+            if abs(i.duration - 1.0) > 0.05:
+                raise RuntimeError("%s sbagliato" % cont)
         cd = os.path.join(cartella, "prova_cd.wav")
         r = esporta.esporta(p, cd, "pcm16", esporta.FREQ_CD, True, seme=1)
         b, sr_cd = wavlive.leggi(cd)
