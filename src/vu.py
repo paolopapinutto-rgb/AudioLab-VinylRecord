@@ -31,6 +31,7 @@ class Vu(QWidget):
         self.t_tenuta = [0.0] * self.n
         self.massimo = [MIN_DB] * self.n     # picco più alto dall'ultimo azzeramento
         self.clip = [False] * self.n
+        self.azzera_bilanciamento()
         self._ultimo = time.monotonic()
         self.setFixedHeight(8 + self.n * 34 - 12 + 6 + 24)
         self.update()
@@ -41,7 +42,27 @@ class Vu(QWidget):
     def azzera_massimi(self):
         self.massimo = [MIN_DB] * self.n
         self.clip = [False] * self.n
+        self.azzera_bilanciamento()
         self.update()
+
+    # ---------------- bilanciamento: media sulla musica da quando si è azzerato
+    def azzera_bilanciamento(self):
+        self.energia = [0.0] * self.n
+        self.frame_musica = 0
+
+    def aggiungi_energia(self, somma, frame):
+        if somma is None or not frame or len(somma) != self.n:
+            return
+        self.energia = [a + float(b) for a, b in zip(self.energia, somma)]
+        self.frame_musica += int(frame)
+
+    def differenza_db(self):
+        """Destro meno sinistro in dB (positivo: destro più forte); None se non stereo
+        o se non c'è ancora musica."""
+        import math
+        if self.n != 2 or self.frame_musica == 0 or min(self.energia) <= 0:
+            return None
+        return 10.0 * math.log10(self.energia[1] / self.energia[0])
 
     def aggiorna(self, picchi_db, clip):
         ora = time.monotonic()

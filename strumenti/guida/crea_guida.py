@@ -275,13 +275,17 @@ def contenuto():
         "azzeramento.",
         "Le spie <b>CLIP</b> si accendono se il segnale arriva al fondo scala: quel pezzo è tagliato. "
         "Si spengono cliccandoci sopra o con <b>Azzera</b>.",
+        "<b>Bilanciamento L/R</b>: la differenza di livello medio tra destro e sinistro, calcolata solo "
+        "sulla musica (le pause non contano) da quando hai aperto l'ingresso o premuto <b>Azzera</b>. "
+        "Lascia suonare un minuto di disco: sotto 0,2 dB i canali sono «uguali».",
     ))
     s.append(nota("<b>Livello giusto:</b> fai suonare il passaggio più forte del disco e regola il guadagno "
                   "della scheda (o del pre) perché i picchi stiano <b>tra −6 e −3 dB</b>. Meglio un po' più "
                   "bassi che in CLIP: con 24 bit il margine è enorme."))
     s.append(P("Se un canale è sempre più basso dell'altro di 1–2 dB anche su dischi diversi, controlla "
                "testina e contatti (capitolo 3); intanto puoi compensare con il guadagno del singolo "
-               "ingresso sulla scheda."))
+               "ingresso sulla scheda, guardando la riga Bilanciamento L/R, oppure dopo, in Esporta, con "
+               "<b>Bilancia i canali</b>."))
 
     # --- 6 ---
     s.append(P("6. Registrare", "h1"))

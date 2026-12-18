@@ -39,7 +39,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.3.5"
+VERSIONE = "0.3.6"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -343,10 +343,17 @@ class Finestra(QMainWindow):
         riga.addWidget(consiglio)
         b = QPushButton("Azzera")
         b.setObjectName("piccolo")
-        b.setToolTip("Azzera il picco massimo e le spie CLIP")
+        b.setToolTip("Azzera il picco massimo, le spie CLIP e la media del bilanciamento")
         b.clicked.connect(self._clip_azzerati_da_pulsante)
         riga.addWidget(b)
         lay.addLayout(riga)
+        self.lbl_bilanciamento = QLabel("Bilanciamento L/R: —")
+        self.lbl_bilanciamento.setObjectName("etichetta")
+        self.lbl_bilanciamento.setToolTip(
+            "Differenza di livello medio tra destro e sinistro sulla musica (le pause non "
+            "contano), da quando hai aperto l'ingresso o premuto Azzera.\nSi corregge dalla "
+            "scheda audio prima di registrare, oppure dopo con «Bilancia i canali» in Esporta.")
+        lay.addWidget(self.lbl_bilanciamento)
         return riquadro
 
     def _crea_bozze(self):
@@ -701,10 +708,30 @@ class Finestra(QMainWindow):
         if p is None:
             return
         self.vu.aggiorna(registratore.a_db(p), c > 0)
+        self.vu.aggiungi_energia(*self.reg.leggi_energia())
 
     def _clip_azzerati(self):
         self.reg.azzera_clip()
         self.lbl_massimi.setText("Picco massimo: —")
+        self._mostra_bilanciamento()
+
+    def _mostra_bilanciamento(self):
+        """«Bilanciamento L/R: destro più forte di 0,9 dB · su 1:23 di musica»."""
+        self.lbl_bilanciamento.setVisible(self.vu.n == 2)
+        diff = self.vu.differenza_db()
+        rate = (self.reg.config or {}).get("frequenza")
+        secondi = self.vu.frame_musica / float(rate) if rate else None
+        if diff is None or (secondi is not None and secondi < 2.0):
+            self.lbl_bilanciamento.setText("Bilanciamento L/R: —")
+            return
+        if abs(diff) < 0.2:
+            testo = "uguali (%s dB)" % ("%.1f" % abs(diff)).replace(".", ",")
+        else:
+            testo = "%s più forte di %s dB" % ("destro" if diff > 0 else "sinistro",
+                                              ("%.1f" % abs(diff)).replace(".", ","))
+        if secondi is not None:
+            testo += " · su %d:%02d di musica" % (int(secondi) // 60, int(secondi) % 60)
+        self.lbl_bilanciamento.setText("Bilanciamento L/R: " + testo)
 
     def _clip_azzerati_da_pulsante(self):
         self.vu.azzera_massimi()
@@ -865,6 +892,7 @@ class Finestra(QMainWindow):
             self.btn_rec.setEnabled(False)
             self.vu.spento()
             self._mostra_ingresso(msg + " Ricollega la scheda e premi Riprova.", False)
+        self._mostra_bilanciamento()
         if self.vu.massimo and any(m > -59.9 for m in self.vu.massimo):
             nomi = ["L", "R"] if len(self.vu.massimo) == 2 else ["1"]
             self.lbl_massimi.setText("Picco massimo: " + " · ".join(

@@ -198,3 +198,45 @@ def test_ferma_durante_la_pausa(tmp_path):
     assert not reg.registra and not reg.in_pausa
     assert wavlive.leggi_info(p)["frame"] == int(round(secondi * 48000))
     reg.chiudi()
+
+
+def test_energia_per_il_bilanciamento():
+    sr = 48000
+    x = _segnale(sr * 2)
+    x[:, 1] *= 10 ** (2.0 / 20)                       # destro più forte di 2 dB
+    x[sr // 2:sr] = 0.0                               # una pausa: non conta
+    schede = []
+
+    def fabbrica(**p):
+        s = SchedaFinta(x, **p)
+        schede.append(s)
+        return s
+
+    r = registratore.Registratore(fabbrica)
+    r.apri(0, "Prova", [0, 1], sr)
+    fine = time.time() + 10
+    while not getattr(schede[0], "finito", False) and time.time() < fine:
+        time.sleep(0.01)
+    e, n = r.leggi_energia()
+    assert abs(n - int(sr * 1.5)) <= 256              # solo i blocchi con musica
+    assert abs(10 * np.log10(e[1] / e[0]) - 2.0) < 0.05
+    e, n = r.leggi_energia()                          # azzerata dalla lettura
+    assert n == 0 and not e.any()
+    r.chiudi()
+
+
+def test_vu_bilanciamento():
+    import vu
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    v = vu.Vu(2)
+    assert v.differenza_db() is None
+    v.aggiungi_energia(np.array([1.0, 2.0]), 100)
+    v.aggiungi_energia(np.array([1.0, 2.0]), 100)
+    assert abs(v.differenza_db() - 10 * np.log10(2)) < 1e-9 and v.frame_musica == 200
+    v.azzera_massimi()
+    assert v.differenza_db() is None
+    v.imposta_canali(1)
+    v.aggiungi_energia(np.array([1.0]), 10)
+    assert v.differenza_db() is None

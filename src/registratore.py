@@ -18,6 +18,7 @@ import dispositivi
 from wavlive import WavLive
 
 SOGLIA_CLIP = 0.9999   # campione a fondo scala: probabile clipping del convertitore
+SOGLIA_MUSICA = 1e-6   # potenza media (−60 dB): sotto è silenzio e non conta per il bilanciamento
 DISSOLVENZA_S = 0.010  # 10 ms di dissolvenza ai punti di pausa, contro i clic
 
 
@@ -31,6 +32,8 @@ class Registratore:
         self._lock = threading.Lock()
         self._picchi = None
         self._clip = None
+        self._energia = None        # somma dei quadrati per canale, solo sulla musica
+        self._frame_energia = 0
         self.dropout = 0
         self._coda = queue.Queue()
         self._scrivi = False
@@ -59,6 +62,8 @@ class Registratore:
         with self._lock:
             self._picchi = np.zeros(n_out, dtype=np.float32)
             self._clip = np.zeros(n_out, dtype=np.int64)
+            self._energia = np.zeros(n_out, dtype=np.float64)
+            self._frame_energia = 0
         self.dropout = 0
         self.errore = None
         parametri = dict(device=indice, channels=n, samplerate=frequenza, dtype="float32",
@@ -106,9 +111,14 @@ class Registratore:
             assoluti = np.abs(dati)
             p = assoluti.max(axis=0)
             c = (assoluti >= SOGLIA_CLIP).sum(axis=0)
+            q = np.einsum("ij,ij->j", dati, dati, dtype=np.float64)   # somma dei quadrati
+            musica = len(dati) > 0 and q.mean() > SOGLIA_MUSICA * len(dati)
             with self._lock:
                 np.maximum(self._picchi, p, out=self._picchi)
                 self._clip += c
+                if musica:
+                    self._energia += q
+                    self._frame_energia += len(dati)
             if self._scrivi:
                 self._coda.put(np.array(dati, dtype=np.float32, copy=True))
         except Exception as e:  # mai far cadere il driver per un errore nostro
@@ -123,6 +133,18 @@ class Registratore:
             self._picchi[:] = 0
             c = self._clip.copy()
         return p, c
+
+    def leggi_energia(self):
+        """Somma dei quadrati per canale e frame di musica dall'ultima lettura
+        (i silenzi sono esclusi); azzera."""
+        with self._lock:
+            if self._energia is None:
+                return None, 0
+            e = self._energia.copy()
+            n = self._frame_energia
+            self._energia[:] = 0
+            self._frame_energia = 0
+        return e, n
 
     def azzera_clip(self):
         with self._lock:
