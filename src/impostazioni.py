@@ -22,6 +22,7 @@ PREDEFINITE = {
     "esporta_cd": True,
     "formato_master": "",      # pcm24 / float32 (vuoto = come la registrazione)
     "controlla_aggiornamenti": True,   # controllo silenzioso all'avvio (si collega a GitHub)
+    "percorso_audiooptimizer": "",     # exe (Windows) o .app (Mac); vuoto = cercato da solo
 }
 
 

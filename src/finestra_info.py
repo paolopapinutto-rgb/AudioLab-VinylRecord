@@ -181,6 +181,21 @@ class FinestraInfo(QDialog):
                              "un pallino. Non si installa niente senza chiedertelo.", "etichetta"))
 
         lay.addWidget(_separatore())
+        lay.addWidget(_label("AudioOptimizer", "sezione"))
+        import audiooptimizer
+        import aggiorna
+        trovato = audiooptimizer.trova(imp.get("percorso_audiooptimizer"),
+                                       aggiorna.cartella_programma())
+        riga_ao = QHBoxLayout()
+        self.lbl_ao = _label(trovato or "Non trovato: indicalo con «Cambia…».", "etichetta")
+        riga_ao.addWidget(self.lbl_ao, 1)
+        b = QPushButton("Cambia…")
+        b.setObjectName("piccolo")
+        b.clicked.connect(self._cambia_ao)
+        riga_ao.addWidget(b)
+        lay.addLayout(riga_ao)
+
+        lay.addWidget(_separatore())
         lay.addWidget(_label("Cartelle", "sezione"))
         lay.addWidget(_label("Bozze: %s" % os.path.join(imp.cartella(), "Bozze"), "etichetta"))
         lay.addWidget(_label("Esportati: %s" % imp.cartella_esporta(), "etichetta"))
@@ -193,6 +208,13 @@ class FinestraInfo(QDialog):
         w = QWidget()
         w.setLayout(lay)
         return w
+
+    def _cambia_ao(self):
+        genitore = self.parent()
+        if genitore is not None and hasattr(genitore, "scegli_audiooptimizer"):
+            e = genitore.scegli_audiooptimizer()
+            if e:
+                self.lbl_ao.setText(e)
 
     def _tema(self, b):
         k = b.property("chiave")

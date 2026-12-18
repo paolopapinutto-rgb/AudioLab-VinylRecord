@@ -6,6 +6,7 @@ mentre si registra, bozze automatiche (niente "salva progetto").
 Passo 2: esportazione del master e della copia CD 16 bit / 44,1 kHz con dither.
 Informazioni (guida PDF, tema) e Aggiorna (scarica la cartella app da GitHub).
 Sorgenti «Suono del computer» e «singola app» su Windows (vr_cattura.exe).
+Collegamento con AudioOptimizer: apre la bozza scelta per restauro e divisione.
 Pausa (stesso file, dissolvenza di 10 ms contro i clic) e Scarta (nel cestino).
 """
 
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (  # noqa: E402
     QPushButton, QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 import aggiorna  # noqa: E402
+import audiooptimizer  # noqa: E402
 import bozze  # noqa: E402
 import cattura  # noqa: E402
 import dispositivi  # noqa: E402
@@ -36,7 +38,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.3.2"
+VERSIONE = "0.3.3"
 BASE_MINIMA = 2  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -381,6 +383,12 @@ class Finestra(QMainWindow):
         self.btn_esporta.setToolTip("Crea il master e la copia CD 16 bit / 44,1 kHz")
         self.btn_esporta.clicked.connect(self._esporta_bozza)
         riga.addWidget(self.btn_esporta)
+        self.btn_ao = QPushButton("Apri in AudioOptimizer")
+        self.btn_ao.setObjectName("piccolo")
+        self.btn_ao.setToolTip("Apre la registrazione in AudioOptimizer per il restauro (clic, "
+                               "crepitio, rombo), la divisione in brani e il suono")
+        self.btn_ao.clicked.connect(self._apri_in_audiooptimizer)
+        riga.addWidget(self.btn_ao)
         self.btn_cestino = QPushButton("Sposta nel cestino")
         self.btn_cestino.setObjectName("piccolo")
         self.btn_cestino.clicked.connect(self._cestina_bozza)
@@ -917,6 +925,7 @@ class Finestra(QMainWindow):
             except (OSError, ValueError):
                 stato = "rovinata"
         self.btn_esporta.setEnabled(c is not None and not in_uso and stato != "rovinata")
+        self.btn_ao.setEnabled(c is not None and not in_uso and stato != "rovinata")
 
     def _apri_cartella_bozza(self):
         c = self._bozza_selezionata()
@@ -937,6 +946,48 @@ class Finestra(QMainWindow):
         f = finestra_esporta.FinestraEsporta(b, self.imp, self)
         f.exec()
         self.aggiorna_bozze()
+
+    def scegli_audiooptimizer(self):
+        """Chiede dov'è AudioOptimizer e lo ricorda. Restituisce l'eseguibile o None."""
+        if sys.platform == "darwin":
+            p, _ = QFileDialog.getOpenFileName(self, "Dov'è AudioOptimizer?", "/Applications",
+                                               "AudioOptimizer (*.app)")
+        else:
+            p, _ = QFileDialog.getOpenFileName(self, "Dov'è AudioOptimizer?",
+                                               os.path.expanduser("~"),
+                                               "AudioOptimizer (AudioOptimizer.exe)")
+        e = audiooptimizer._eseguibile(p) if p else None
+        if p and not e:
+            QMessageBox.warning(self, NOME_APP, "Questo non è AudioOptimizer.")
+        if e:
+            self.imp.set("percorso_audiooptimizer", p)
+        return e
+
+    def _apri_in_audiooptimizer(self):
+        c = self._bozza_selezionata()
+        if not c or (self.bozza is not None and os.path.normcase(c) ==
+                     os.path.normcase(self.bozza.cartella)):
+            return
+        b = bozze.apri(c)
+        e = audiooptimizer.trova(self.imp.get("percorso_audiooptimizer"),
+                                 aggiorna.cartella_programma())
+        if e is None:
+            r = QMessageBox.question(
+                self, NOME_APP, "Non trovo AudioOptimizer sul computer.\n\nVuoi indicarmi dove "
+                "l'hai messo? Se non ce l'hai, si scarica dalla sua pagina su GitHub "
+                "(AudioLab-AudioOptimizer).", QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+            if r != QMessageBox.Yes:
+                return
+            e = self.scegli_audiooptimizer()
+            if e is None:
+                return
+        try:
+            audiooptimizer.apri(e, b.wav)
+        except OSError as err:
+            QMessageBox.warning(self, NOME_APP, "Non riesco ad avviare AudioOptimizer:\n%s" % err)
+            return
+        self.lbl_info.setText("Aperta in AudioOptimizer: %s" % (b.nome or
+                                                               os.path.basename(b.cartella)))
 
     def _cestina_bozza(self):
         from PySide6.QtCore import QFile

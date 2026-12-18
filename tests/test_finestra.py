@@ -234,3 +234,27 @@ def test_windows_10_senza_app(tmp_path, monkeypatch):
     assert f.cb_sorgente.itemText(ultimo) == "Singole app: servono Windows 11"
     assert not f.cb_sorgente.model().item(ultimo).isEnabled()
     f.close()
+
+
+def test_apri_in_audiooptimizer(tmp_path, monkeypatch):
+    import numpy as np
+    import audiooptimizer
+    import bozze
+    import wavlive
+    aperti = []
+    monkeypatch.setattr(audiooptimizer, "trova", lambda *a: "/finto/AudioOptimizer.exe")
+    monkeypatch.setattr(audiooptimizer, "apri", lambda e, f: aperti.append((e, f)))
+    app, f = _finestra(tmp_path, monkeypatch)
+    b = bozze.nuova(str(tmp_path), "Lato A", 96000, "pcm24", 2)
+    w = wavlive.WavLive(b.wav, 96000, 2, "pcm24")
+    w.scrivi(np.zeros((9600, 2), dtype=np.float32))
+    w.chiudi()
+    b.aggiorna(stato="completa", durata=0.1)
+    f.aggiorna_bozze()
+    assert not f.btn_ao.isEnabled()
+    f.tabella.selectRow(0)
+    assert f.btn_ao.isEnabled()
+    f.btn_ao.click()
+    assert aperti == [("/finto/AudioOptimizer.exe", b.wav)]
+    assert "AudioOptimizer" in f.lbl_info.text()
+    f.close()
