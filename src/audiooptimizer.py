@@ -55,10 +55,11 @@ def candidati(cartella_programma=None):
                 visti.add(p)
                 yield p
         # anche un livello più in giù (per esempio Documenti/AudioLab/AudioOptimizer)
-        for p in glob.glob(os.path.join(b, "*", nomi[0])):
-            if p not in visti:
-                visti.add(p)
-                yield p
+        for n in nomi:
+            for p in glob.glob(os.path.join(glob.escape(b), "*", n)):
+                if p not in visti:
+                    visti.add(p)
+                    yield p
 
 
 def trova(salvato=None, cartella_programma=None):
