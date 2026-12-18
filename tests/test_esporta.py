@@ -153,3 +153,47 @@ def test_nomi_con_formati(tmp_path):
         "Lato B - master 24bit 48 kHz.flac", "Lato B - CD 16bit 44,1 kHz.aiff",
         "Lato B - MP3 320 kbps.mp3"]
     assert lav[0]["formato"] == "pcm24" and lav[2]["contenitore"] == "mp3"
+
+
+def test_misura_bilanciamento(tmp_path):
+    sr = 48000
+    t = np.arange(sr * 3) / sr
+    x = np.stack([0.3 * np.sin(2 * np.pi * 440 * t), 0.3 * np.sin(2 * np.pi * 440 * t)], 1)
+    x[:, 1] *= 10 ** (1.5 / 20)                   # destro più forte di 1,5 dB
+    x[int(sr * 0.8):int(sr * 1.6)] = 0.0          # una pausa: non deve contare
+    p = str(tmp_path / "s.wav")
+    _wav(p, x, sr)
+    m = esporta.misura_bilanciamento(p)
+    assert abs(m["differenza_db"] - 1.5) < 0.02
+    assert abs(m["sinistro_db"] - 20 * np.log10(0.3 / np.sqrt(2))) < 0.05
+
+
+def test_misura_bilanciamento_silenzio_e_mono(tmp_path):
+    p = str(tmp_path / "zero.wav")
+    _wav(p, np.zeros((48000, 2)), 48000)
+    assert esporta.misura_bilanciamento(p) is None
+    p = str(tmp_path / "mono.wav")
+    _wav(p, np.full((48000, 1), 0.1), 48000)
+    assert esporta.misura_bilanciamento(p) is None
+
+
+def test_esporta_bilanciato(tmp_path):
+    sr = 48000
+    x = np.full((sr, 2), 0.5)
+    sorgente = str(tmp_path / "s.wav")
+    _wav(sorgente, x, sr, "float32")
+    out = str(tmp_path / "b.wav")
+    r = esporta.esporta(sorgente, out, "float32", bilanciamento=6.0)
+    assert not r["copia"]                          # non più una copia identica
+    with wavlive.Lettore(out) as l:
+        y = l.leggi(0, l.frame)
+    assert np.allclose(y[:, 0], 0.5)
+    assert np.allclose(y[:, 1], 0.5 * 10 ** (-6 / 20), atol=1e-6)
+    out2 = str(tmp_path / "c.wav")
+    esporta.esporta(sorgente, out2, "float32", bilanciamento=-3.0)
+    with wavlive.Lettore(out2) as l:
+        y = l.leggi(0, l.frame)
+    assert np.allclose(y[:, 0], 0.5 * 10 ** (-3 / 20), atol=1e-6)
+    assert np.allclose(y[:, 1], 0.5)
+    assert esporta.testo_bilanciamento(0.0) == "nessuna correzione"
+    assert esporta.testo_bilanciamento(-1.24) == "abbassa il sinistro di 1.2 dB"

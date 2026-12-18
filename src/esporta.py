@@ -14,6 +14,10 @@ soundfile / libsndfile). Nei FLAC e negli MP3 il nome della bozza va nel titolo.
 Si lavora a blocchi: anche un lato intero a 192 kHz non riempie la memoria.
 Il file viene scritto con un nome provvisorio e rinominato solo alla fine,
 così un'esportazione annullata o fallita non lascia file a metà.
+
+Bilanciamento dei canali: si abbassa solo il canale più forte (mai alzare
+l'altro, così non si rischia di tagliare). La registrazione nella bozza resta
+com'è: la correzione va solo nei file esportati.
 """
 
 import math
@@ -83,6 +87,63 @@ class _ScrittoreSF:
         if self.f is not None:
             self.f.close()
             self.f = None
+
+
+# ---------------------------------------------------------------- bilanciamento
+SOGLIA_SILENZIO_DB = -60.0   # i blocchi più bassi (pause, solco vuoto) non contano
+BLOCCO_MISURA_S = 0.4
+
+
+def misura_bilanciamento(percorso, avanzamento=None, annullato=None):
+    """Livello medio (RMS) di sinistro e destro sulla musica, saltando i silenzi.
+
+    Restituisce dict sinistro_db, destro_db e differenza_db (destro meno
+    sinistro: positiva se il destro è più forte); None se il file non è stereo
+    o è tutto silenzio."""
+    avanzamento = avanzamento or (lambda f: None)
+    annullato = annullato or (lambda: False)
+    with wavlive.Lettore(percorso) as r:
+        if r.canali != 2 or r.frame == 0:
+            return None
+        n = max(1, int(r.rate * BLOCCO_MISURA_S))
+        soglia = 10.0 ** (SOGLIA_SILENZIO_DB / 10.0)        # in potenza
+        somma = np.zeros(2)
+        conta = 0
+        for k in range(0, r.frame, BLOCCO):
+            if annullato():
+                raise Annullato()
+            x = r.leggi(k, BLOCCO).astype(np.float64)
+            x = x - x.mean(axis=0)                           # niente componente continua
+            m = len(x) // n
+            if m == 0:
+                pezzi = x[None, :, :]
+            else:
+                pezzi = x[:m * n].reshape(m, n, 2)
+            potenza = (pezzi ** 2).mean(axis=1)              # (blocchi, canali)
+            buoni = potenza.mean(axis=1) > soglia
+            somma += (potenza[buoni] * n).sum(axis=0)
+            conta += int(buoni.sum()) * n
+            avanzamento(min(k + BLOCCO, r.frame) / float(r.frame))
+    if conta == 0 or somma.min() <= 0:
+        return None
+    sx, dx = (10.0 * np.log10(somma / conta)).tolist()
+    return {"sinistro_db": sx, "destro_db": dx, "differenza_db": dx - sx}
+
+
+def guadagni(bilanciamento_db):
+    """Guadagno per (sinistro, destro). bilanciamento_db > 0 abbassa il destro di
+    tanti dB, < 0 abbassa il sinistro."""
+    b = float(bilanciamento_db or 0.0)
+    g = 10.0 ** (-abs(b) / 20.0)
+    return np.array([1.0, g]) if b > 0 else np.array([g, 1.0])
+
+
+def testo_bilanciamento(bilanciamento_db):
+    b = float(bilanciamento_db or 0.0)
+    if abs(b) < 0.05:
+        return "nessuna correzione"
+    return ("abbassa il destro di %.1f dB" if b > 0 else "abbassa il sinistro di %.1f dB") \
+        % abs(b)
 
 
 # ---------------------------------------------------------------- ricampionamento
@@ -169,9 +230,11 @@ def _khz(sr):
 
 
 def esporta(sorgente, destinazione, formato, sr_out=None, dither=False,
-            avanzamento=None, annullato=None, seme=None, contenitore="wav", titolo=""):
+            avanzamento=None, annullato=None, seme=None, contenitore="wav", titolo="",
+            bilanciamento=0.0):
     """Scrive `destinazione` da `sorgente` nel formato e frequenza chiesti
     (contenitore: wav, flac, aiff o mp3; per mp3 il formato è "mp3").
+    bilanciamento: dB da togliere al destro (positivo) o al sinistro (negativo).
 
     avanzamento(frazione) viene chiamata durante il lavoro; se annullato()
     diventa vera l'esportazione si ferma con Annullato.
@@ -184,9 +247,12 @@ def esporta(sorgente, destinazione, formato, sr_out=None, dither=False,
     sr_in = info_src["rate"]
     sr_out = int(sr_out or sr_in)
     tagliati = 0
+    bilancia = info_src["canali"] == 2 and abs(float(bilanciamento or 0.0)) >= 0.05
+    g = guadagni(bilanciamento) if bilancia else None
 
     # stesso formato e frequenza: copia identica
-    if contenitore == "wav" and sr_out == sr_in and info_src["formato"] == formato and not dither:
+    if (contenitore == "wav" and sr_out == sr_in and info_src["formato"] == formato
+            and not dither and not bilancia):
         shutil.copyfile(sorgente, provvisorio)
         os.replace(provvisorio, destinazione)
         avanzamento(1.0)
@@ -210,6 +276,8 @@ def esporta(sorgente, destinazione, formato, sr_out=None, dither=False,
             for y, letti in sorgente_blocchi:
                 if annullato():
                     raise Annullato()
+                if bilancia:
+                    y = y * g
                 if dither:
                     y = dither_tpdf(y, rng, 16 if formato == "pcm16" else 24)
                 if formato not in ("float32",):

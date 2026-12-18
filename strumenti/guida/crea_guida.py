@@ -378,6 +378,12 @@ def contenuto():
         "sulle parti piano e sulle sfumature.",
         "<b>MP3 320 kbps</b> (bitrate costante, 44,1 kHz) per telefono, chiavetta e auto. Nei FLAC e "
         "negli MP3 il nome della bozza diventa il titolo del brano.",
+        "<b>Bilancia i canali</b>: se una testina o il cablaggio danno un canale più forte, premi "
+        "<b>Misura</b>. Il programma confronta il livello medio di sinistro e destro sulla musica "
+        "(le pause non contano), scrive la differenza e propone la correzione; con la spunta attiva "
+        "il canale più forte viene abbassato nei file esportati. Puoi anche scegliere a mano il canale "
+        "e i dB (fino a 6). La registrazione nella bozza non viene toccata e la scelta resta salvata "
+        "nella bozza.",
         "I file vanno in <b>Documenti/AudioLab VinylRecord/Esportati</b> (o nella cartella che scegli) con il "
         "nome della bozza, per esempio «Artista - Album lato A - CD 16bit 44,1 kHz.wav».",
         "Barra di avanzamento e <b>Annulla</b>: un'esportazione annullata non lascia file a metà. Un lato "

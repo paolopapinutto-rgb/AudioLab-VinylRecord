@@ -1,6 +1,7 @@
 """Finestra «Esporta»: crea il master e/o la copia CD 16 bit / 44,1 kHz di una bozza.
 
-Formati: WAV, FLAC, AIFF e MP3 320 kbps. Il lavoro gira in un thread a parte; la finestra legge l'avanzamento con un
+Formati: WAV, FLAC, AIFF e MP3 320 kbps. Con la spunta «Bilancia i canali» i file esportati
+escono con il canale più forte abbassato (la bozza non cambia). Il lavoro gira in un thread a parte; la finestra legge l'avanzamento con un
 timer, così l'interfaccia resta libera e si può annullare.
 """
 
@@ -8,10 +9,11 @@ import datetime
 import os
 import threading
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QLocale, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QSizePolicy, QFileDialog, QHBoxLayout,
-                               QLabel, QProgressBar, QPushButton, QVBoxLayout)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
+                               QSizePolicy, QFileDialog, QHBoxLayout, QLabel, QProgressBar,
+                               QPushButton, QVBoxLayout)
 
 import bozze
 import esporta
@@ -29,6 +31,8 @@ class FinestraEsporta(QDialog):
         self._passo = ""
         self._risultato = None
         self._fatte = None          # scelte dell'ultima esportazione riuscita
+        self._misura = None         # thread della misura del bilanciamento
+        self._esito_misura = None
         d = bozza.dati
         self.setWindowTitle("Esporta")
         self.setMinimumWidth(580)
@@ -98,6 +102,47 @@ class FinestraEsporta(QDialog):
         self.chk_mp3.setChecked(imp.get("esporta_mp3"))
         v.addWidget(self.chk_mp3)
 
+        # bilanciamento dei canali (solo nei file esportati; la bozza resta com'è)
+        stereo = d.get("canali", 2) == 2
+        b = float(d.get("bilanciamento", 0.0) or 0.0)
+        riga_b = QHBoxLayout()
+        riga_b.setSpacing(10)
+        self.chk_bil = QCheckBox("Bilancia i canali:")
+        self.chk_bil.setChecked(stereo and bool(d.get("bilancia", False)))
+        self.chk_bil.setEnabled(stereo)
+        self.chk_bil.setToolTip("Abbassa il canale più forte nei file esportati. La "
+                                "registrazione nella bozza non viene toccata.")
+        riga_b.addWidget(self.chk_bil)
+        self.cb_lato = QComboBox()
+        self.cb_lato.addItem("abbassa il sinistro", -1)
+        self.cb_lato.addItem("abbassa il destro", 1)
+        self.cb_lato.setCurrentIndex(1 if b > 0 else 0)
+        riga_b.addWidget(self.cb_lato)
+        self.spin_bil = QDoubleSpinBox()
+        self.spin_bil.setLocale(QLocale(QLocale.Italian, QLocale.Italy))   # virgola
+        self.spin_bil.setDecimals(1)
+        self.spin_bil.setRange(0.0, 6.0)
+        self.spin_bil.setSingleStep(0.1)
+        self.spin_bil.setSuffix(" dB")
+        self.spin_bil.setValue(abs(b))
+        riga_b.addWidget(self.spin_bil)
+        self.btn_misura = QPushButton("Misura")
+        self.btn_misura.setObjectName("piccolo")
+        self.btn_misura.setToolTip("Confronta il livello medio dei due canali sulla musica "
+                                   "(le pause non contano) e propone la correzione.")
+        self.btn_misura.clicked.connect(self.misura)
+        riga_b.addWidget(self.btn_misura)
+        riga_b.addStretch(1)
+        v.addLayout(riga_b)
+        self.lbl_misura = QLabel("" if stereo else "La registrazione è mono: niente da bilanciare.")
+        self.lbl_misura.setObjectName("etichetta")
+        self.lbl_misura.setWordWrap(True)
+        self.lbl_misura.setContentsMargins(26, 0, 0, 0)
+        if stereo and d.get("misura_bilanciamento"):
+            self.lbl_misura.setText(self._testo_misura(d["misura_bilanciamento"]))
+        v.addWidget(self.lbl_misura)
+        self._stereo = stereo
+
         # cartella
         riga = QHBoxLayout()
         self.lbl_cartella = QLabel(imp.cartella_esporta())
@@ -137,9 +182,10 @@ class FinestraEsporta(QDialog):
         pulsanti.addWidget(self.btn_esporta)
         v.addLayout(pulsanti)
 
-        for w in (self.chk_master, self.chk_cd, self.chk_mp3):
+        for w in (self.chk_master, self.chk_cd, self.chk_mp3, self.chk_bil):
             w.toggled.connect(self._aggiorna)
-        for cb in (self.cb_master, self.cb_cd):
+        self.spin_bil.valueChanged.connect(self._aggiorna)
+        for cb in (self.cb_master, self.cb_cd, self.cb_lato):
             cb.currentIndexChanged.connect(self._aggiorna)
         self.gruppo.buttonClicked.connect(self._aggiorna)
         self.timer = QTimer(self)
@@ -167,18 +213,40 @@ class FinestraEsporta(QDialog):
                 return k
         return "pcm24"
 
+    def bilanciamento(self):
+        """dB da applicare: > 0 abbassa il destro, < 0 il sinistro, 0 se spento."""
+        if not (self._stereo and self.chk_bil.isChecked()):
+            return 0.0
+        return round(self.spin_bil.value(), 1) * self.cb_lato.currentData()
+
+    @staticmethod
+    def _testo_misura(m):
+        diff = m["differenza_db"]
+        if abs(diff) < 0.05:
+            return "Misurato: i due canali sono uguali."
+        return ("Misurato: il %s è più forte di %s dB (sinistro %s, destro %s dB RMS)." % (
+            "destro" if diff > 0 else "sinistro", ("%.1f" % abs(diff)).replace(".", ","),
+            ("%.1f" % m["sinistro_db"]).replace(".", ","),
+            ("%.1f" % m["destro_db"]).replace(".", ",")))
+
     def _aggiorna(self, *_):
-        libero = self._thread is None
+        libero = self._thread is None and self._misura is None
         flac = self.cb_master.currentData() == "flac"
         for k, b in self.btn_fmt.items():
             b.setEnabled(self.chk_master.isChecked() and libero and not (flac and k == "float32"))
         self.cb_master.setEnabled(self.chk_master.isChecked() and libero)
         self.cb_cd.setEnabled(self.chk_cd.isChecked() and libero)
         self.chk_mp3.setEnabled(libero)
+        self.chk_bil.setEnabled(libero and self._stereo)
+        for w in (self.cb_lato, self.spin_bil):
+            w.setEnabled(libero and self._stereo and self.chk_bil.isChecked())
+        self.btn_misura.setEnabled(libero and self._stereo)
         effettivo = self.formato_master_effettivo()
         registrato = self.bozza.dati.get("formato")
         if flac and self.formato_master() == "float32":
             testo = "il FLAC arriva a 24 bit"
+        elif self.bilanciamento():
+            testo = "con i canali bilanciati"
         elif self.cb_master.currentData() == "wav" and effettivo == registrato:
             testo = "copia identica della registrazione"
         elif effettivo == registrato:
@@ -190,7 +258,7 @@ class FinestraEsporta(QDialog):
                     self.chk_mp3.isChecked())
         gia_fatto = self._fatte is not None
         uguali = gia_fatto and self._scelte() == self._fatte
-        self.btn_esporta.setEnabled(self._thread is None and qualcosa and not uguali)
+        self.btn_esporta.setEnabled(libero and qualcosa and not uguali)
         # dopo un'esportazione il pulsante principale diventa Chiudi; "Esporta di
         # nuovo" si accende solo se si cambia qualche scelta
         self.btn_esporta.setText("Esporta di nuovo" if gia_fatto else "Esporta")
@@ -200,7 +268,7 @@ class FinestraEsporta(QDialog):
     def _scelte(self):
         return (self.chk_master.isChecked(), self.formato_master_effettivo(),
                 self.cb_master.currentData(), self.chk_cd.isChecked(), self.cb_cd.currentData(),
-                self.chk_mp3.isChecked(), self.lbl_cartella.text())
+                self.chk_mp3.isChecked(), self.lbl_cartella.text(), self.bilanciamento())
 
     def _principale(self, primo, secondo):
         if primo.objectName() == "primario":
@@ -223,6 +291,64 @@ class FinestraEsporta(QDialog):
     def _apri_cartella(self):
         QDesktopServices.openUrl(QUrl.fromLocalFile(self.lbl_cartella.text()))
 
+    # ------------------------------------------------------------ misura
+    def misura(self):
+        if self._thread is not None or self._misura is not None:
+            return
+        self._annulla = False
+        self._frazione = 0.0
+        self._esito_misura = None
+
+        def lavora():
+            def avanza(f):
+                self._frazione = f
+            try:
+                self._esito_misura = ("ok", esporta.misura_bilanciamento(
+                    self.bozza.wav, avanza, lambda: self._annulla))
+            except esporta.Annullato:
+                self._esito_misura = ("annullato", None)
+            except Exception as e:
+                self._esito_misura = ("errore", e)
+
+        self._misura = threading.Thread(target=lavora, daemon=True)
+        self.barra.setValue(0)
+        self.barra.setVisible(True)
+        self.btn_chiudi.setText("Annulla")
+        self._misura.start()
+        self._aggiorna()
+        self.timer_misura = QTimer(self)
+        self.timer_misura.timeout.connect(self._controlla_misura)
+        self.timer_misura.start(100)
+
+    def _controlla_misura(self):
+        self.barra.setValue(int(self._frazione * 1000))
+        if self._esito_misura is None:
+            self.lbl_misura.setText("Misuro… %d%%" % int(self._frazione * 100))
+            return
+        self.timer_misura.stop()
+        self._misura = None
+        self.barra.setVisible(False)
+        self.btn_chiudi.setText("Chiudi")
+        esito, m = self._esito_misura
+        if esito == "ok" and m is None:
+            self.lbl_misura.setText("Non c'è abbastanza musica da misurare.")
+        elif esito == "ok":
+            diff = round(m["differenza_db"], 1)
+            self.lbl_misura.setText(self._testo_misura(m))
+            self.cb_lato.setCurrentIndex(1 if diff > 0 else 0)
+            self.spin_bil.setValue(min(6.0, abs(diff)))
+            self.chk_bil.setChecked(abs(diff) >= 0.1)
+            try:
+                self.bozza.aggiorna(misura_bilanciamento=m, bilanciamento=self.bilanciamento(),
+                                    bilancia=self.chk_bil.isChecked())
+            except OSError:
+                pass
+        elif esito == "annullato":
+            self.lbl_misura.setText("Misura annullata.")
+        else:
+            self.lbl_misura.setText("Errore nella misura: %s" % m)
+        self._aggiorna()
+
     # ------------------------------------------------------------ lavoro
     def avvia(self):
         cartella = self.lbl_cartella.text()
@@ -238,6 +364,14 @@ class FinestraEsporta(QDialog):
         self.imp.set("contenitore_master", self.cb_master.currentData())
         self.imp.set("contenitore_cd", self.cb_cd.currentData())
         self.imp.set("formato_master", self.formato_master())
+        bil = self.bilanciamento()
+        if self._stereo:
+            try:
+                self.bozza.aggiorna(bilancia=self.chk_bil.isChecked(),
+                                    bilanciamento=round(self.spin_bil.value(), 1) *
+                                    self.cb_lato.currentData())
+            except OSError:
+                pass
         da_fare = esporta.lavori(self.bozza, cartella, master, self.chk_cd.isChecked(),
                                  self.cb_master.currentData(), self.cb_cd.currentData(),
                                  self.chk_mp3.isChecked())
@@ -247,9 +381,9 @@ class FinestraEsporta(QDialog):
         self._frazione = 0.0
         self._risultato = None
         self._scelte_in_corso = self._scelte()
-        self._thread = threading.Thread(target=self._lavora, args=(da_fare,), daemon=True)
+        self._thread = threading.Thread(target=self._lavora, args=(da_fare, bil), daemon=True)
         for w in (self.chk_master, self.chk_cd, self.chk_mp3, self.cb_master, self.cb_cd,
-                  self.btn_cartella):
+                  self.btn_cartella, self.chk_bil, self.cb_lato, self.spin_bil, self.btn_misura):
             w.setEnabled(False)
         self.btn_apri.setVisible(False)
         self.btn_chiudi.setText("Annulla")
@@ -260,7 +394,7 @@ class FinestraEsporta(QDialog):
         self._aggiorna()
         self.timer.start(100)
 
-    def _lavora(self, da_fare):
+    def _lavora(self, da_fare, bilanciamento=0.0):
         fatti = []
         try:
             for i, lav in enumerate(da_fare):
@@ -271,7 +405,8 @@ class FinestraEsporta(QDialog):
                     self._frazione = (i + f) / len(da_fare)
                 r = esporta.esporta(self.bozza.wav, lav["percorso"], lav["formato"], lav["sr"],
                                     lav["dither"], avanza, lambda: self._annulla,
-                                    contenitore=lav["contenitore"], titolo=lav["titolo"])
+                                    contenitore=lav["contenitore"], titolo=lav["titolo"],
+                                    bilanciamento=bilanciamento)
                 fatti.append(dict(lav, **r))
             self._risultato = ("ok", fatti)
         except esporta.Annullato:
@@ -331,6 +466,9 @@ class FinestraEsporta(QDialog):
         self.lbl_stato.style().polish(self.lbl_stato)
 
     def _chiudi_o_annulla(self):
+        if self._misura is not None:
+            self._annulla = True
+            return
         if self._thread is not None:
             self._annulla = True
             self._stato("Annullo…", False)
@@ -338,6 +476,11 @@ class FinestraEsporta(QDialog):
             self.accept()
 
     def closeEvent(self, ev):
+        if self._misura is not None:
+            self._annulla = True
+            self._misura.join(timeout=30)
+            self._misura = None
+            self.timer_misura.stop()
         if self._thread is not None:
             self._annulla = True
             self._thread.join(timeout=30)
@@ -346,7 +489,7 @@ class FinestraEsporta(QDialog):
         ev.accept()
 
     def reject(self):   # tasto Esc
-        if self._thread is not None:
+        if self._thread is not None or self._misura is not None:
             self._chiudi_o_annulla()
             return
         super().reject()
@@ -361,3 +504,14 @@ class FinestraEsporta(QDialog):
             time.sleep(0.02)
             if self._risultato is not None:
                 self._controlla()
+
+    def aspetta_misura(self, secondi=60):
+        """Per le prove: attende la fine della misura."""
+        import time
+        from PySide6.QtWidgets import QApplication
+        fine = time.time() + secondi
+        while self._misura is not None and time.time() < fine:
+            QApplication.processEvents()
+            time.sleep(0.02)
+            if self._esito_misura is not None:
+                self._controlla_misura()

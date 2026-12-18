@@ -285,3 +285,64 @@ def test_esporta_flac_e_mp3_dalla_finestra(tmp_path, monkeypatch):
     assert f.imp.get("contenitore_master") == "flac" and f.imp.get("esporta_mp3")
     d.close()
     f.close()
+
+
+def test_bilancia_dalla_finestra(tmp_path, monkeypatch):
+    import numpy as np
+    import bozze
+    import finestra_esporta
+    import wavlive
+    app, f = _finestra(tmp_path, monkeypatch)
+    b = bozze.nuova(str(tmp_path), "Lato D", 48000, "float32", 2)
+    t = np.arange(48000 * 2) / 48000.0
+    s = 0.2 * np.sin(2 * np.pi * 300 * t)
+    x = np.stack([s, s * 10 ** (-1.2 / 20)], 1).astype(np.float32)   # sinistro +1,2 dB
+    w = wavlive.WavLive(b.wav, 48000, 2, "float32")
+    w.scrivi(x)
+    w.chiudi()
+    b.aggiorna(stato="completa", durata=2.0)
+    d = finestra_esporta.FinestraEsporta(bozze.apri(b.cartella), f.imp, f)
+    assert not d.chk_bil.isChecked() and not d.spin_bil.isEnabled()
+    assert "copia identica" in d.lbl_copia.text()
+    d.misura()
+    d.aspetta_misura()
+    assert "sinistro è più forte di 1,2 dB" in d.lbl_misura.text(), d.lbl_misura.text()
+    assert d.chk_bil.isChecked() and d.cb_lato.currentData() == -1
+    assert abs(d.bilanciamento() + 1.2) < 1e-9
+    assert "bilanciati" in d.lbl_copia.text()
+    assert bozze.apri(b.cartella).dati["bilancia"] is True
+    d.chk_cd.setChecked(False)
+    d.chk_mp3.setChecked(False)
+    d.chk_master.setChecked(True)
+    d.avvia()
+    d.aspetta()
+    assert "Fatto" in d.lbl_stato.text(), d.lbl_stato.text()
+    out = [n for n in os.listdir(f.imp.cartella_esporta()) if "master" in n][0]
+    m = finestra_esporta.esporta.misura_bilanciamento(os.path.join(f.imp.cartella_esporta(), out))
+    assert abs(m["differenza_db"]) < 0.05
+    with wavlive.Lettore(b.wav) as r:                 # la bozza resta com'era
+        assert np.array_equal(r.leggi(0, r.frame), x)
+    # riaprendo la finestra le scelte della bozza ci sono ancora
+    d.close()
+    d2 = finestra_esporta.FinestraEsporta(bozze.apri(b.cartella), f.imp, f)
+    assert d2.chk_bil.isChecked() and abs(d2.bilanciamento() + 1.2) < 1e-9
+    assert "1,2 dB" in d2.lbl_misura.text()
+    d2.close()
+    f.close()
+
+
+def test_bilancia_mono(tmp_path, monkeypatch):
+    import bozze
+    import finestra_esporta
+    import numpy as np
+    import wavlive
+    app, f = _finestra(tmp_path, monkeypatch)
+    b = bozze.nuova(str(tmp_path), "Mono", 48000, "float32", 1)
+    w = wavlive.WavLive(b.wav, 48000, 1, "float32")
+    w.scrivi(np.zeros((4800, 1), dtype=np.float32))
+    w.chiudi()
+    d = finestra_esporta.FinestraEsporta(bozze.apri(b.cartella), f.imp, f)
+    assert not d.chk_bil.isEnabled() and not d.btn_misura.isEnabled()
+    assert d.bilanciamento() == 0.0 and "mono" in d.lbl_misura.text()
+    d.close()
+    f.close()
