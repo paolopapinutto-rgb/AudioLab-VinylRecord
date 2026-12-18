@@ -1,4 +1,4 @@
-# AudioLab - VinylRecord 0.3.3
+# AudioLab - VinylRecord 0.3.6
 
 Registrazione dei dischi in vinile (e, su Windows, del suono del computer o di una singola app), stabile e senza "progetti" da salvare: l'audio viene scritto sul disco mentre registri. Fa parte di AudioLab insieme ad AudioOptimizer, che si occupa del restauro e del suono.
 
@@ -9,8 +9,8 @@ Registrazione dei dischi in vinile (e, su Windows, del suono del computer o di u
 | Windows 10/11 (64 bit) | **VinylRecord_Setup.exe** (installatore) oppure VinylRecord_Windows.zip |
 | Mac Intel (macOS 10.15 Catalina o più recente) | **VinylRecord_Mac_Intel.dmg** oppure VinylRecord_Mac_Intel.zip |
 | Mac con chip M1, M2, M3, M4… (macOS 12.3 o più recente) | **VinylRecord_Mac_AppleSilicon.dmg** oppure VinylRecord_Mac_AppleSilicon.zip |
-| Aggiornamento (chi ha già la base 2, Windows e Mac) | **VinylRecord_App.zip** |
-| Guida all'uso (PDF, 10 pagine, con le immagini) | **Guida_VinylRecord.pdf** |
+| Aggiornamento (chi ha già la base 3, Windows e Mac) | **VinylRecord_App.zip** |
+| Guida all'uso (PDF, 11 pagine, con le immagini) | **Guida_VinylRecord.pdf** |
 
 Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M…" = Apple Silicon, "Processore Intel…" = Intel.
 
@@ -23,14 +23,22 @@ Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M
 - **Sorgente:** scheda audio (giradischi e apparecchi collegati agli ingressi); su Windows anche **suono del computer** (Windows 10 e 11) e **singola app**, per esempio Spotify o il browser (Windows 11).
 - **Driver:** ASIO (consigliato) e WASAPI esclusivo su Windows, Core Audio su Mac; scelta della scheda, della coppia di ingressi e della frequenza (44,1 – 192 kHz), con le sole frequenze che la scheda accetta.
 - **Stabile:** se il driver non si apre il programma non si blocca e spiega il motivo in italiano (scheda occupata da un altro programma, frequenza non accettata, scheda scollegata…), con il pulsante Riprova. Se la scheda si scollega mentre registri, quanto registrato resta salvato.
-- **Livelli:** indicatori con tenuta del picco, picco massimo e spie CLIP.
+- **Livelli:** indicatori con tenuta del picco, picco massimo, spie CLIP e **bilanciamento L/R** dal vivo (differenza media tra i canali sulla musica).
 - **Registrazione** in WAV 24 bit o 32 bit float, scritta sul disco mentre si registra: anche se il programma o il computer si spengono di colpo, l'audio resta e viene riparato al successivo avvio.
 - **Pausa / Riprendi** nello stesso file, con una dissolvenza di 10 ms ai punti di pausa contro i clic; **Scarta** sposta la registrazione nel cestino.
 - **Bozze automatiche:** niente "salva progetto"; ogni registrazione si ritrova nell'elenco delle bozze.
 - **Apri in AudioOptimizer:** dall'elenco delle bozze apre la registrazione in AudioOptimizer (dalla 1.8.1 già caricata) per restauro, divisione in brani e suono.
-- **Esporta:** master in 24 bit o 32 bit float alla frequenza della registrazione (copia identica al bit se il formato è lo stesso) e **copia CD 16 bit / 44,1 kHz** con ricampionamento di alta qualità (piatto fino a circa 20 kHz, oltre 100 dB di attenuazione sopra 22,05 kHz) e dither TPDF.
+- **Esporta:** master in 24 bit o 32 bit float alla frequenza della registrazione (copia identica al bit se il formato è lo stesso), **copia CD 16 bit / 44,1 kHz** con ricampionamento di alta qualità (piatto fino a circa 20 kHz, oltre 100 dB di attenuazione sopra 22,05 kHz) e dither TPDF, e **MP3 320 kbps**. Master e copia CD in **WAV, FLAC o AIFF**. Con **Bilancia i canali** il canale più forte viene abbassato nei file esportati, misurando la differenza con un clic.
 
 Le registrazioni vanno in `Documenti/AudioLab VinylRecord` (si può cambiare dal programma).
+
+## Novità dalla 0.3.4 alla 0.3.6
+
+- **Installatori:** `VinylRecord_Setup.exe` per Windows (senza password di amministratore, collegamenti nel menu Start e sul desktop, disinstallazione da Impostazioni → App) e immagine disco `.dmg` per Mac. Gli zip restano disponibili.
+- **Esportazione in FLAC, AIFF e MP3 320 kbps**, oltre al WAV; nei FLAC e negli MP3 il nome della bozza diventa il titolo del brano.
+- **Bilancia i canali** in Esporta: il pulsante **Misura** confronta il livello medio di sinistro e destro sulla musica (le pause non contano) e propone la correzione; con la spunta il canale più forte viene abbassato nei file esportati. La registrazione nella bozza non cambia.
+- Riga **Bilanciamento L/R** sotto i livelli, dal vivo: utile per regolare gli ingressi della scheda prima di registrare.
+- Base 3 (aggiunge la libreria per FLAC, AIFF e MP3): chi ha la base 2 scarica una volta l'installatore o lo zip completo; poi si torna ad aggiornare col pulsante **Aggiorna**.
 
 ## Novità della 0.3.2 e 0.3.3
 
