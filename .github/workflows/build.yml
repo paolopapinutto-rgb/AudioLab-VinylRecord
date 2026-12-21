@@ -88,7 +88,7 @@ jobs:
           codesign --force --sign - $D
           codesign --verify --strict $D && echo "firma ok"
           lipo -info $D/Contents/MacOS/AudioLabCavo
-          otool -l -arch x86_64 $D/Contents/MacOS/AudioLabCavo | grep -m1 -A2 minos
+          otool -l -arch x86_64 $D/Contents/MacOS/AudioLabCavo | grep -m1 -A2 -E "minos|LC_VERSION_MIN_MACOSX" || true
           ditto -c -k --keepParent $D AudioLabCavo.driver.zip
 
       # prova vera: installa il cavo sulla macchina di GitHub e controlla che macOS lo veda
