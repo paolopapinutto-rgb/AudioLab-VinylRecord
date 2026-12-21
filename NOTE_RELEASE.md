@@ -10,7 +10,7 @@ Registrazione dei dischi in vinile (e, su Windows, del suono del computer o di u
 | Mac Intel (macOS 10.15 Catalina o più recente) | **VinylRecord_Mac_Intel.dmg** oppure VinylRecord_Mac_Intel.zip |
 | Mac con chip M1, M2, M3, M4… (macOS 12.3 o più recente) | **VinylRecord_Mac_AppleSilicon.dmg** oppure VinylRecord_Mac_AppleSilicon.zip |
 | Aggiornamento (chi ha già la base 3, Windows e Mac) | **VinylRecord_App.zip** |
-| Guida all'uso (PDF, 11 pagine, con le immagini) | **Guida_VinylRecord.pdf** |
+| Guida all'uso (PDF, 13 pagine, con le immagini) | **Guida_VinylRecord.pdf** |
 
 Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M…" = Apple Silicon, "Processore Intel…" = Intel.
 

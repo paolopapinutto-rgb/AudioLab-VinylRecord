@@ -36,6 +36,7 @@ Cartella predefinita: `Documenti\AudioLab VinylRecord\Bozze`
 
 - Windows (exe) e macOS (app; Intel da macOS 10.15 Catalina a ogni modifica, Apple Silicon su richiesta), compilati automaticamente con GitHub Actions
 - Su Mac il driver è Core Audio (ASIO e WASAPI esistono solo su Windows); al primo avvio macOS chiede il permesso di usare gli ingressi audio
+- Suono del computer e singole app: su Windows con `vr_cattura.exe` (WASAPI, `cattura/windows`), sul Mac con `vr_cattura_mac` (process tap di Core Audio, macOS 14.2+, `cattura/mac`) oppure, sui Mac più vecchi, con il cavo virtuale **AudioLab Cavo** (`cattura/mac/cavo`, dal codice di [BlackHole](https://github.com/ExistentialAudio/BlackHole), GPL-3.0)
 
 ## Tecnologie
 

@@ -156,7 +156,8 @@ def contenuto():
         "<b>Pausa</b>, <b>Scarta</b> e <b>bozze automatiche</b>: niente «salva progetto».",
         "<b>Esporta</b> il master e la <b>copia CD 16 bit / 44,1 kHz</b> con dither, in WAV, FLAC o AIFF, "
         "e l'<b>MP3 320 kbps</b>.",
-        "Su Windows registra anche il <b>suono del computer</b> o una <b>singola app</b> (capitolo 7).",
+        "Registra anche il <b>suono del computer</b> o di una <b>singola app</b>, su Windows e sul Mac "
+        "(capitolo 7).",
     ))
     s.append(immagine("finestra.png", larghezza=LARGH * 0.82,
                       didascalia="La finestra di VinylRecord: ingresso, registrazione, livelli e bozze."))
@@ -245,8 +246,8 @@ def contenuto():
     s.append(tabella([
         ["Voce", "Cosa scegliere"],
         ["Sorgente", "<b>Scheda audio (ingressi)</b> per il giradischi e gli altri apparecchi collegati "
-                     "alla scheda. Su Windows anche <b>Suono del computer</b> e le singole <b>app</b>: "
-                     "vedi capitolo 7."],
+                     "alla scheda. Anche <b>Suono del computer</b> (sul Mac «Suono del Mac») e le singole "
+                     "<b>app</b>: vedi capitolo 7."],
         ["Driver", "<b>ASIO</b> se la scheda ha il suo driver ASIO (è il più stabile). Altrimenti "
                    "<b>WASAPI</b> con «esclusivo» acceso. DirectSound e MME solo se gli altri non vanno. "
                    "Su Mac c'è solo Core Audio."],
@@ -318,7 +319,9 @@ def contenuto():
                "in streaming, un brano da YouTube, un'app di musica. Si sceglie nel menu <b>Sorgente</b> "
                "del riquadro Ingresso."))
     s.append(immagine("sorgente_app.png", ritaglio=riquadro("sorgente_app.png", "Ingresso"),
-                      larghezza=LARGH * 0.75, didascalia="Sorgente: una singola app (Windows 11)."))
+                      larghezza=LARGH * 0.75, didascalia="Sorgente: una singola app (Windows 11; sul Mac "
+                                                            "è uguale)."))
+    s.append(P("Su Windows", "h2"))
     s.append(tabella([
         ["Sorgente", "Cosa registra"],
         ["Suono del computer (tutto)", "Tutto quello che esce dagli altoparlanti o dalle cuffie "
@@ -329,7 +332,7 @@ def contenuto():
     s.extend(punti(
         "Nell'elenco compaiono le app che hanno l'audio aperto, prima quelle che stanno suonando; le altre "
         "hanno «(ferma)». Se un'app non c'è, falla partire e premi il pulsante con la freccia circolare accanto al menu, che aggiorna l'elenco.",
-        "La registrazione è digitale, senza passare da convertitori, alla frequenza di Windows (di solito "
+        "La registrazione è digitale, senza passare da convertitori, alla frequenza dell'uscita (di solito "
         "48 kHz). Driver, scheda e frequenza non si scelgono.",
         "Il livello dipende dal volume dell'app (e, per «Suono del computer», anche da quello di Windows): "
         "tieni i picchi sotto 0 dB come al solito. Con 32 bit float non si taglia mai dentro il programma.",
@@ -337,10 +340,42 @@ def contenuto():
         "Pausa, Scarta, bozze ed Esporta funzionano come per il giradischi. Il programma ricorda l'app "
         "scelta per la volta dopo.",
     ))
-    s.append(nota("<b>Su Mac</b> per ora c'è solo «Scheda audio». Per registrare il suono del computer si "
-                  "può installare il driver gratuito <b>BlackHole</b> (funziona anche su Catalina) e "
-                  "sceglierlo come scheda; per continuare a sentire, in Configurazione MIDI Audio si crea un "
-                  "«dispositivo a uscita multipla» con BlackHole e le casse."))
+    s.append(KeepTogether([P("Sul Mac", "h2"),
+                           P("Sul Mac ci sono due modi. Il primo non installa niente; il secondo va "
+                             "anche sui Mac più vecchi, Catalina compreso."),
+                           tabella([
+        ["Sorgente", "Cosa registra e cosa serve"],
+        ["Suono del Mac (tutto)", "Tutto quello che esce dalle casse o dalle cuffie del Mac. Serve "
+                                  "<b>macOS 14.2 (Sonoma) o più recente</b>; niente da installare."],
+        ["App: …", "Solo l'audio di quell'app (Safari, Chrome, Musica, Spotify…), compresi i suoi processi "
+                   "di aiuto. Stessi requisiti. Nell'elenco ci sono solo le app con l'icona nel Dock."],
+        ["Suono del Mac con AudioLab Cavo", "Tutto il suono del Mac attraverso il cavo audio virtuale "
+                                            "<b>AudioLab Cavo</b>. Va su qualsiasi macOS dalla 10.13, "
+                                            "Catalina compreso; il cavo si installa una volta."],
+    ], [50 * mm, LARGH - 50 * mm])]))
+    s.extend(punti(
+        "<b>Permesso:</b> la prima volta che usi «Suono del Mac» o un'app, macOS chiede se VinylRecord può "
+        "registrare l'audio di sistema: rispondi <b>Consenti</b>. Se i livelli restano fermi con l'audio che "
+        "suona: Impostazioni di Sistema → Privacy e sicurezza → <b>Registrazione schermo e audio di "
+        "sistema</b> → attiva VinylRecord, poi premi la freccia circolare accanto a Sorgente.",
+        "Il permesso è scritto dentro l'app: con le versioni scaricate prima della 0.3.7 il menu chiede di "
+        "scaricare una volta il programma completo (.dmg); dopo, gli aggiornamenti tornano col pulsante "
+        "Aggiorna.",
+        "<b>Installare AudioLab Cavo:</b> Informazioni → Impostazioni → AudioLab Cavo → <b>Installa…</b>. "
+        "macOS chiede la password di amministratore (il cavo è un driver di sistema, in "
+        "/Library/Audio/Plug-Ins/HAL); l'audio del Mac si interrompe un attimo mentre Core Audio riparte. "
+        "Per toglierlo: stesso posto, <b>Togli…</b>.",
+        "<b>Come funziona il cavo:</b> scegliendo «Suono del Mac con AudioLab Cavo», VinylRecord mette come "
+        "uscita del Mac «casse + AudioLab Cavo»: tu continui a sentire e intanto il cavo riporta lo stesso "
+        "suono a VinylRecord, in digitale. Cambiando sorgente o chiudendo il programma l'uscita torna "
+        "com'era (anche dopo una chiusura improvvisa, al successivo avvio).",
+        "Con il cavo attivo i tasti del volume del Mac non agiscono: regola il volume dalle casse, dalla "
+        "scheda o dall'app.",
+    ))
+    s.append(nota("AudioLab Cavo è fatto dal codice di <b>BlackHole</b> di Existential Audio (GPL-3.0), "
+                  "con nome e identificativi propri: non è BlackHole e può stare installato insieme a lui. "
+                  "Il driver non è firmato da Apple: se dopo l'installazione non compare, riavvia il Mac e "
+                  "guarda in Impostazioni di Sistema → Privacy e sicurezza se chiede di consentirlo."))
     s.append(P("Molti servizi di streaming non permettono, nelle loro condizioni d'uso, di registrare la "
                "musica: usa questa funzione per le cose tue o per uso personale."))
 
@@ -420,7 +455,14 @@ def contenuto():
                                                           "collegate e attive in Windows, poi Riprova."],
         ["L'app non è nell'elenco", "Fai partire l'audio nell'app e premi il pulsante con la freccia "
                                      "circolare accanto a Sorgente."],
-        ["Mancano le app nel menu", "Serve Windows 11; su Windows 10 c'è solo «Suono del computer»."],
+        ["Mancano le app nel menu", "Serve Windows 11; su Windows 10 c'è solo «Suono del computer». Sul "
+                                    "Mac serve macOS 14.2: sui Mac più vecchi usa AudioLab Cavo."],
+        ["Mac: livelli fermi con «Suono del Mac»", "Permesso «Registrazione schermo e audio di sistema» "
+                                                   "(capitolo 7)."],
+        ["Mac: AudioLab Cavo non compare", "Riavvia il Mac; guarda in Privacy e sicurezza se chiede di "
+                                           "consentirlo; reinstallalo dalle Impostazioni."],
+        ["Mac: dopo il cavo l'audio esce dal posto sbagliato", "Impostazioni di Sistema → Suono → Uscita: "
+                                                               "scegli casse o cuffie."],
         ["Aggiorna non trova GitHub", "Controlla la connessione; oppure scarica VinylRecord_App.zip a "
                                       "mano dalla pagina Releases."],
     ], [58 * mm, LARGH - 58 * mm]))
@@ -431,7 +473,10 @@ def contenuto():
         "ridistribuirlo; chi distribuisce versioni modificate deve pubblicarne anche il codice.")]))
     s.append(P("Usa: Qt per Python / PySide6 (LGPL), NumPy e SciPy (BSD), sounddevice (MIT) con PortAudio "
                "(MIT), che su Windows include il supporto ASIO. ASIO è un marchio di Steinberg Media "
-               "Technologies GmbH. La cattura dal computer usa le API audio di Windows (WASAPI)."))
+               "Technologies GmbH. La cattura dal computer usa le API audio di Windows (WASAPI) e, sul Mac, i "
+               "«process tap» di Core Audio. AudioLab Cavo è fatto dal codice di BlackHole di Existential "
+               "Audio Inc. (GPL-3.0, github.com/ExistentialAudio/BlackHole); BlackHole è un marchio di "
+               "Existential Audio e AudioLab Cavo non è un suo prodotto."))
     s.append(P("Codice e versioni: <font color='#1a8cff'>github.com/paolopapinutto-rgb/AudioLab-VinylRecord"
                "</font>"))
     return s

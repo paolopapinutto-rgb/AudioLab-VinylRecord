@@ -26,6 +26,17 @@ sicurezza -> Microfono -> VinylRecord, poi riapri il programma.
 
 Le registrazioni vanno in Documenti/AudioLab VinylRecord/Bozze.
 
+Registrare il suono del Mac (YouTube, Spotify, Safari...):
+- macOS 14.2 o più recente: Sorgente -> "Suono del Mac (tutto)" o una
+  singola app. La prima volta rispondi Consenti alla richiesta di
+  registrare l'audio di sistema (Impostazioni di Sistema -> Privacy e
+  sicurezza -> Registrazione schermo e audio di sistema).
+- Mac più vecchi (anche Catalina): Informazioni -> Impostazioni ->
+  AudioLab Cavo -> Installa... (chiede la password di amministratore),
+  poi Sorgente -> "Suono del Mac con AudioLab Cavo". AudioLab Cavo è
+  fatto dal codice di BlackHole (Existential Audio, GPL-3.0).
+Dettagli nel capitolo 7 della guida.
+
 Se macOS dice che l'app "è danneggiata" e non si può aprire
 (succede soprattutto sui Mac con chip M con le app non firmate da Apple):
 1. Apri il Terminale (Applicazioni -> Utility -> Terminale).
