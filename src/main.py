@@ -39,7 +39,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.3.6"
+VERSIONE = "0.3.7"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -414,9 +414,16 @@ class Finestra(QMainWindow):
         self.cb_sorgente.clear()
         self._app = {}
         self.cb_sorgente.addItem("Scheda audio (ingressi)", "scheda")
-        if cattura.disponibile():
-            self.cb_sorgente.addItem("Suono del computer (tutto)", "sistema")
-            ses = cattura.sessioni()
+        ses = cattura.sessioni() if cattura.disponibile() else {}
+        if cattura.disponibile() and cattura.MAC and not cattura.permesso_nel_pacchetto():
+            self.cb_sorgente.addItem("Suono del Mac: scarica una volta il programma completo (.dmg)", "")
+            self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
+        elif cattura.disponibile() and cattura.MAC and ses.get("supportato") is False:
+            self.cb_sorgente.addItem("Suono del Mac: serve macOS 14.2 o più recente", "")
+            self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
+        elif cattura.disponibile():
+            self.cb_sorgente.addItem("Suono del Mac (tutto)" if cattura.MAC
+                                     else "Suono del computer (tutto)", "sistema")
             if ses.get("ok") and not ses.get("per_app"):
                 self.cb_sorgente.addItem("Singole app: servono Windows 11", "")
                 self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
@@ -509,9 +516,16 @@ class Finestra(QMainWindow):
                                   "app; il livello dipende dal suo volume." % (nome_app, _khz(rate)),
                                   True)
         else:
-            self._mostra_ingresso("Ingresso aperto: suono del computer · %s · %s\nIl livello "
-                                  "dipende dal volume delle app e di Windows." % (dispositivo,
-                                                                                  _khz(rate)), True)
+            self._mostra_ingresso("Ingresso aperto: suono del %s · %s · %s\nIl livello "
+                                  "dipende dal volume delle app%s." % (
+                                      "Mac" if cattura.MAC else "computer", dispositivo, _khz(rate),
+                                      "" if cattura.MAC else " e di Windows"), True)
+        if cattura.MAC:
+            self.lbl_ingresso.setText(self.lbl_ingresso.text() + "\nSe i livelli restano fermi "
+                                      "con l'audio che suona: Impostazioni di Sistema → Privacy e "
+                                      "sicurezza → Registrazione schermo e audio di sistema → "
+                                      "consenti VinylRecord, poi premi ↻.")
+            self._adatta_messaggio()
 
     def riempi_driver(self):
         if self.reg.registra:
@@ -1220,9 +1234,10 @@ def verifica(file_risultato):
         righe.append("driver: %s" % ", ".join(a["name"] for a in m.query_hostapis()))
         if sys.platform == "win32" and "asio" not in str(m._libname).lower():
             raise RuntimeError("PortAudio senza ASIO")
-        if sys.platform == "win32":
+        if sys.platform in ("win32", "darwin"):
             if not cattura.disponibile():
                 raise RuntimeError("manca %s nella cartella app" % cattura.NOME_EXE)
+            righe.append("vr_cattura sessioni: %s" % cattura.sessioni())
             inf = cattura.info()
             righe.append("vr_cattura info: %s" % inf)
             if "non parte" in str(inf.get("errore", "")) or "non risponde" in str(

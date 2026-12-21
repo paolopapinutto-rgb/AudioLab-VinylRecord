@@ -1,9 +1,10 @@
-"""Sorgenti «Suono del computer» e «singola app» (Windows): registrano quello
-che esce dagli altoparlanti o dalle cuffie predefiniti, tutto o di una sola app
-(la singola app richiede Windows 11).
+"""Sorgenti «Suono del computer» e «singola app»: registrano quello che esce
+dagli altoparlanti o dalle cuffie predefiniti, tutto o di una sola app.
 
-La cattura vera la fa il piccolo programma vr_cattura.exe (loopback di WASAPI,
-cartella cattura/windows), che sta nella cartella app accanto a questo file:
+La cattura vera la fa un piccolo programma nella cartella app accanto a questo
+file: su Windows vr_cattura.exe (loopback di WASAPI, cartella cattura/windows;
+la singola app richiede Windows 11), sul Mac vr_cattura_mac (process tap di Core
+Audio, cartella cattura/mac; richiede macOS 14.2). Tutti e due
 scrive l'audio su stdout (float32, 2 canali alternati) e i messaggi su stderr
 (righe JSON). StreamCattura si comporta come un InputStream di sounddevice,
 così il Registratore lo usa come una scheda qualsiasi.
@@ -18,8 +19,9 @@ import types
 
 import numpy as np
 
-NOME_EXE = "vr_cattura.exe"
+NOME_EXE = "vr_cattura_mac" if sys.platform == "darwin" else "vr_cattura.exe"
 _SENZA_FINESTRA = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WINDOW
+MAC = sys.platform == "darwin"
 
 
 def percorso():
@@ -27,7 +29,30 @@ def percorso():
 
 
 def disponibile():
-    return sys.platform == "win32" and os.path.isfile(percorso())
+    if sys.platform not in ("win32", "darwin") or not os.path.isfile(percorso()):
+        return False
+    if MAC and not os.access(percorso(), os.X_OK):
+        try:                         # gli zip degli aggiornamenti perdono il permesso di esecuzione
+            os.chmod(percorso(), 0o755)
+        except OSError:
+            return False
+    return True
+
+
+def permesso_nel_pacchetto():
+    """Mac: l'app compilata deve dichiarare il permesso per l'audio di sistema
+    (NSAudioCaptureUsageDescription), altrimenti macOS dà solo silenzio. Le basi
+    più vecchie non ce l'hanno: serve il .dmg nuovo. Fuori dall'app compilata
+    (prove, sviluppo) si considera presente."""
+    if not MAC or not getattr(sys, "frozen", False):
+        return True
+    plist = os.path.join(os.path.dirname(os.path.dirname(sys.executable)), "Info.plist")
+    try:
+        import plistlib
+        with open(plist, "rb") as f:
+            return "NSAudioCaptureUsageDescription" in plistlib.load(f)
+    except Exception:
+        return True
 
 
 def _comando(*argomenti):

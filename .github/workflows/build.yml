@@ -47,9 +47,35 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
 
+  # vr_cattura_mac: cattura del suono del Mac (process tap di Core Audio, macOS 14.2+).
+  # Universale (Intel e Apple Silicon): va nella cartella app di tutti i pacchetti,
+  # così arriva anche con il pulsante Aggiorna.
+  cattura_mac:
+    name: Cattura Mac
+    needs: test
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compila vr_cattura_mac (universale)
+        run: |
+          clang -fobjc-arc -O2 -Wall -mmacosx-version-min=10.15 -arch x86_64 -arch arm64 \
+            -framework Foundation -framework AppKit -framework CoreAudio \
+            -o vr_cattura_mac cattura/mac/vr_cattura_mac.m
+          codesign --force --sign - vr_cattura_mac
+          lipo -info vr_cattura_mac
+          otool -l -arch x86_64 vr_cattura_mac | grep -m1 -A2 minos
+          sw_vers
+          ./vr_cattura_mac --versione
+          ./vr_cattura_mac info || true
+          ./vr_cattura_mac sessioni || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vr_cattura_mac
+          path: vr_cattura_mac
+
   windows:
     name: Windows
-    needs: test
+    needs: [test, cattura_mac]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -74,6 +100,11 @@ jobs:
           vr_cattura.exe sessioni
           exit /b 0
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: vr_cattura_mac
+          path: cattura_mac_bin
+
       # base: exe di avvio con Python, Qt, librerie (PortAudio con ASIO) e una copia interna del programma
       - name: Crea la base (cartella)
         shell: bash
@@ -93,6 +124,7 @@ jobs:
           mkdir -p dist/VinylRecord/app
           cp src/*.py src/*.png src/*.pdf dist/VinylRecord/app/
           cp vr_cattura.exe dist/VinylRecord/app/
+          cp cattura_mac_bin/vr_cattura_mac dist/VinylRecord/app/
 
       - name: Prova dell'app compilata
         shell: pwsh
@@ -168,7 +200,7 @@ jobs:
 
   mac:
     name: Mac ${{ matrix.label }}
-    needs: test
+    needs: [test, cattura_mac]
     # "[solo windows]" nel messaggio del commit: niente Mac (per provare in fretta)
     if: ${{ !contains(github.event.head_commit.message, '[solo windows]') }}
     runs-on: ${{ matrix.os }}
@@ -220,6 +252,9 @@ jobs:
               d = plistlib.load(f)
           d["NSMicrophoneUsageDescription"] = ("VinylRecord usa gli ingressi della scheda audio "
                                                "per registrare i dischi in vinile.")
+          # permesso di catturare il suono del Mac (tutto o di una app), macOS 14.2+
+          d["NSAudioCaptureUsageDescription"] = ("VinylRecord registra il suono del Mac o di una "
+                                                 "singola app quando lo scegli come sorgente.")
           with open(p, "wb") as f:
               plistlib.dump(d, f)
           print("Info.plist: permesso ingresso audio aggiunto")
@@ -229,11 +264,18 @@ jobs:
           codesign --verify --deep --strict dist/VinylRecord.app && echo "firma ok"
 
       # cartella VinylRecord: l'app Mac e, accanto, la cartella app (aggiornabile)
+      - uses: actions/download-artifact@v4
+        with:
+          name: vr_cattura_mac
+          path: cattura_mac_bin
+
       - name: Cartella del programma
         run: |
           mkdir -p pacchetto/VinylRecord/app
           ditto dist/VinylRecord.app pacchetto/VinylRecord/VinylRecord.app
           cp src/*.py src/*.png src/*.pdf pacchetto/VinylRecord/app/
+          cp cattura_mac_bin/vr_cattura_mac pacchetto/VinylRecord/app/
+          chmod +x pacchetto/VinylRecord/app/vr_cattura_mac
           cp src/Guida_VinylRecord.pdf pacchetto/VinylRecord/
           cp LEGGIMI_Mac.txt pacchetto/VinylRecord/LEGGIMI.txt
           cp LICENSE pacchetto/VinylRecord/LICENSE.txt
