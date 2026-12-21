@@ -196,10 +196,12 @@ def test_sorgente_singola_app(tmp_path, monkeypatch):
     monkeypatch.setattr(cattura, "_SENZA_FINESTRA", 0)
     app, f = _finestra(tmp_path, monkeypatch)
     testi = [f.cb_sorgente.itemText(i) for i in range(f.cb_sorgente.count())]
-    assert testi == ["Scheda audio (ingressi)",
-                     "Suono del Mac (tutto)" if cattura.MAC else "Suono del computer (tutto)",
-                     "App: Spotify",
-                     "App: Google Chrome (ferma)"]
+    assert testi[:4] == ["Scheda audio (ingressi)",
+                         "Suono del Mac (tutto)" if cattura.MAC else "Suono del computer (tutto)",
+                         "App: Spotify",
+                         "App: Google Chrome (ferma)"]
+    assert testi[4:] == (["Suono del Mac con AudioLab Cavo: installalo da Informazioni → "
+                          "Impostazioni"] if cattura.MAC else [])
     f.cb_sorgente.setCurrentIndex(2)
     assert f.btn_rec.isEnabled(), f.lbl_ingresso.text()
     assert "app Spotify" in f.lbl_ingresso.text()
@@ -231,6 +233,7 @@ def test_windows_10_senza_app(tmp_path, monkeypatch):
     monkeypatch.setattr(cattura, "_comando", lambda *a: [sys.executable, FINTO] + [
         "sessioni10" if a and a[0] == "sessioni" else x for x in a])
     monkeypatch.setattr(cattura, "_SENZA_FINESTRA", 0)
+    monkeypatch.setattr(cattura, "MAC", False)      # prova del comportamento di Windows
     app, f = _finestra(tmp_path, monkeypatch)
     ultimo = f.cb_sorgente.count() - 1
     assert f.cb_sorgente.itemText(ultimo) == "Singole app: servono Windows 11"
@@ -378,6 +381,9 @@ def test_mac_scegli_uscita(tmp_path, monkeypatch):
     assert f.btn_rec.isEnabled(), f.lbl_ingresso.text()
     assert [f.cb_scheda.itemText(i) for i in range(f.cb_scheda.count())] == [
         "Altoparlanti Mac mini", "Studio 26"]
+    voce = f.cb_sorgente.findText("Suono del Mac con AudioLab Cavo: installalo da Informazioni → "
+                                  "Impostazioni")
+    assert voce > 0 and not f.cb_sorgente.model().item(voce).isEnabled()
     assert f.cb_scheda.isEnabled() and f.cb_scheda.currentText() == "Altoparlanti Mac mini"
     assert not f.cb_driver.isEnabled() and not f.cb_frequenza.isEnabled()
     f.cb_scheda.setCurrentIndex(1)

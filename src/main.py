@@ -39,7 +39,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.4.1"
+VERSIONE = "0.4.2"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -449,6 +449,7 @@ class Finestra(QMainWindow):
                                        or ses.get("supportato") is False))
         if cattura.disponibile() and cattura.MAC and ses.get("cavo"):
             self.cb_sorgente.addItem("Suono del Mac con AudioLab Cavo", "cavo")
+
         if cattura.disponibile() and cattura.MAC and not nativa and not ses.get("cavo"):
             if ses.get("supportato") is False:
                 testo = ("Suono del Mac: installa AudioLab Cavo (Informazioni → Impostazioni); "
@@ -477,6 +478,11 @@ class Finestra(QMainWindow):
                 if not ses["app"]:
                     self.cb_sorgente.addItem("Nessuna app sta suonando: avviala e premi ↻", "")
                     self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
+        if cattura.disponibile() and cattura.MAC and nativa and not ses.get("cavo"):
+            # il cavo non c'è: in fondo la voce si vede lo stesso, grigia, con dove installarlo
+            self.cb_sorgente.addItem("Suono del Mac con AudioLab Cavo: installalo da Informazioni → "
+                                     "Impostazioni", "")
+            self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
         k = self.cb_sorgente.findData(voluta)
         self.cb_sorgente.setCurrentIndex(max(0, k))
         self.cb_sorgente.blockSignals(False)
