@@ -419,6 +419,8 @@ class FinestraEsporta(QDialog):
         if self._risultato is None:
             self._stato("%s… %d%%" % (self._passo, int(self._frazione * 100)), True)
             return
+        if self._thread is None:      # già chiuso (il timer e aspetta() insieme)
+            return
         self.timer.stop()
         self._thread = None
         esito, fatti = self._risultato[0], self._risultato[1]
