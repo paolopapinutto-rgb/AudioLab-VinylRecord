@@ -121,6 +121,97 @@ def ripristina_uscita(tempo=8):
         return None
 
 
+# ---------------------------------------------------------------- AudioLab Cavo (Mac)
+CARTELLA_HAL = "/Library/Audio/Plug-Ins/HAL"
+NOME_CAVO = "AudioLabCavo.driver"
+
+
+def zip_cavo():
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), NOME_CAVO + ".zip")
+    return p if os.path.isfile(p) else None
+
+
+def cavo_installato():
+    return MAC and os.path.isdir(os.path.join(CARTELLA_HAL, NOME_CAVO))
+
+
+def _q(testo):
+    """Tra apici per la shell."""
+    return "'" + str(testo).replace("'", "'\\''") + "'"
+
+
+def comando_cavo(installa, zip_path=None):
+    """Comando di shell (da eseguire come amministratore) che installa o toglie il cavo
+    e fa ripartire Core Audio."""
+    dest = os.path.join(CARTELLA_HAL, NOME_CAVO)
+    parti = ["rm -rf %s" % _q(dest)]
+    if installa:
+        parti = ["mkdir -p %s" % _q(CARTELLA_HAL)] + parti + [
+            "/usr/bin/ditto -x -k %s %s" % (_q(zip_path), _q(CARTELLA_HAL)),
+            "( /usr/bin/xattr -dr com.apple.quarantine %s || true )" % _q(dest),
+            "chown -R root:wheel %s" % _q(dest)]
+    parti.append("killall -9 coreaudiod || true")
+    return " && ".join(parti[:-1]) + " ; " + parti[-1]
+
+
+def _esegui_come_amministratore(comando, perche):
+    da_applescript = comando.replace("\\", "\\\\").replace('"', '\\"')
+    script = ('do shell script "%s" with administrator privileges with prompt "%s"'
+              % (da_applescript, perche.replace('"', "'")))
+    r = subprocess.run(["/usr/bin/osascript", "-e", script], capture_output=True, timeout=300)
+    if r.returncode != 0:
+        testo = r.stderr.decode("utf-8", "replace").strip()
+        if "-128" in testo:
+            return False, "annullato"
+        return False, testo or "codice %s" % r.returncode
+    return True, ""
+
+
+def _uscita():
+    try:
+        r = subprocess.run(_comando("uscita"), capture_output=True, timeout=8,
+                           stdin=subprocess.DEVNULL)
+        return _json(r.stdout.decode("utf-8", "replace")) or {}
+    except Exception:
+        return {}
+
+
+def installa_cavo(installa=True, attesa=20):
+    """Installa (o toglie) AudioLab Cavo chiedendo la password di amministratore.
+    Dopo l'installazione macOS tende a scegliere il cavo come uscita: si rimette
+    quella di prima. Restituisce (ok, messaggio)."""
+    import time
+    if not MAC:
+        return False, "solo sul Mac"
+    z = zip_cavo()
+    if installa and not z:
+        return False, "manca %s.zip nella cartella app" % NOME_CAVO
+    prima = _uscita() if disponibile() else {}
+    ok, msg = _esegui_come_amministratore(
+        comando_cavo(installa, z),
+        "VinylRecord vuole %s AudioLab Cavo (cavo audio virtuale)." % (
+            "installare" if installa else "togliere"))
+    if not ok:
+        return False, msg
+    if disponibile():
+        fine = time.time() + attesa                      # Core Audio riparte
+        while time.time() < fine:
+            if bool(info(tempo=5).get("cavo")) == installa:
+                break
+            time.sleep(1)
+        if prima.get("uid") and prima.get("vera"):
+            try:
+                subprocess.run(_comando("imposta_uscita", prima["uid"]), capture_output=True,
+                               timeout=8, stdin=subprocess.DEVNULL)
+            except Exception:
+                pass
+        if installa and not info(tempo=5).get("cavo"):
+            return False, ("installato, ma macOS non lo vede ancora: riavvia il Mac. Se non compare "
+                           "nemmeno dopo, Impostazioni di Sistema → Privacy e sicurezza potrebbe "
+                           "chiedere di consentirlo.")
+    return True, "installato" if installa else "tolto"
+
+
 def fabbrica_app(pid):
     """Fabbrica di stream per il Registratore che cattura solo l'app `pid`."""
     def fabbrica(**parametri):

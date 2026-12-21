@@ -13,6 +13,8 @@
 //                               come uscita «uscita attuale + Cavo» e registra dal Cavo
 //   vr_cattura_mac ripristina   rimette l'uscita di prima se una cattura col Cavo si è
 //                               interrotta di colpo
+//   vr_cattura_mac uscita       uscita attuale: {"ok":true,"uid":"…","nome":"…","vera":true}
+//   vr_cattura_mac imposta_uscita UID   (dopo l'installazione del Cavo macOS lo sceglie da solo)
 // Durante la cattura: audio su stdout (float32, 2 canali alternati), messaggi
 // su stderr (righe JSON, la prima dice rate e dispositivo). Si ferma quando
 // stdin si chiude.
@@ -522,6 +524,22 @@ int main(int argc, const char **argv) {
         if ([cmd isEqualToString:@"sistema"]) return cattura(0);
         if ([cmd isEqualToString:@"cavo"]) return cattura_cavo();
         if ([cmd isEqualToString:@"ripristina"]) return ripristina(YES);
+        if ([cmd isEqualToString:@"uscita"]) {
+            AudioObjectID d = uscita_predefinita();
+            scrivi_riga(stdout, [NSString stringWithFormat:@"{\"ok\":true,\"uid\":%@,\"nome\":%@,\"vera\":%@}",
+                json(stringa(d, kAudioDevicePropertyDeviceUID)), json(stringa(d, kAudioObjectPropertyName)),
+                uscita_vera(d) ? @"true" : @"false"]);
+            return 0;
+        }
+        if ([cmd isEqualToString:@"imposta_uscita"] && argc > 2) {
+            AudioObjectID d = dispositivo_da_uid([NSString stringWithUTF8String:argv[2]]);
+            if (!uscita_vera(d)) d = prima_uscita_vera();
+            if (d == kAudioObjectUnknown) return errore(@"nessuna uscita trovata", 0);
+            imposta_uscita(d);
+            scrivi_riga(stdout, [NSString stringWithFormat:@"{\"ok\":true,\"nome\":%@}",
+                                 json(stringa(d, kAudioObjectPropertyName))]);
+            return 0;
+        }
         if ([cmd isEqualToString:@"app"] && argc > 2) {
             int pid = atoi(argv[2]);
             if (pid <= 0) return errore(@"PID non valido", 0);

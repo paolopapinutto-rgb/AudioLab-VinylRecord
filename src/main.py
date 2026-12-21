@@ -39,7 +39,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.3.9"
+VERSIONE = "0.4.0"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -1198,8 +1198,15 @@ class Finestra(QMainWindow):
         d = finestra_info.FinestraInfo(self, VERSIONE, os.environ.get("VINYLRECORD_BASE", ""),
                                        self.imp, os.path.join(cartella, "icona_256.png"), scheda)
         d.tema_cambiato.connect(self._cambia_tema)
+        d.cavo_cambiato.connect(self._dopo_il_cavo)
         d.exec()
         self.aggiorna_bozze()
+
+    def _dopo_il_cavo(self):
+        """AudioLab Cavo installato o tolto: Core Audio è ripartito, si rifà l'elenco delle
+        sorgenti e si riapre l'ingresso."""
+        self.riempi_sorgenti()
+        self._cambio_sorgente()
 
     def _cambia_tema(self, scelta):
         app = QApplication.instance()

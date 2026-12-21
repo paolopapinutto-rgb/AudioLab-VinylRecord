@@ -92,3 +92,14 @@ def test_app_che_non_si_apre(finto):
     with pytest.raises(RuntimeError, match="non trovata"):
         reg.apri(None, "Suono del computer", [0, 1], 48000, fabbrica=cattura.fabbrica_app(1))
     assert not reg.aperto
+
+
+def test_comando_cavo():
+    c = cattura.comando_cavo(True, "/Applications/Vinyl Record/app/AudioLabCavo.driver.zip")
+    assert c.startswith("mkdir -p '/Library/Audio/Plug-Ins/HAL' && rm -rf ")
+    assert "ditto -x -k '/Applications/Vinyl Record/app/AudioLabCavo.driver.zip'" in c
+    assert "( /usr/bin/xattr" in c and c.endswith("; killall -9 coreaudiod || true")
+    t = cattura.comando_cavo(False)
+    assert t == ("rm -rf '/Library/Audio/Plug-Ins/HAL/AudioLabCavo.driver' ; "
+                 "killall -9 coreaudiod || true")
+    assert cattura._q("l'app") == "'l'\\''app'"

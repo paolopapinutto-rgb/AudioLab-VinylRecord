@@ -180,6 +180,10 @@ jobs:
         with:
           name: vr_cattura_mac
           path: cattura_mac_bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: AudioLabCavo
+          path: cattura_mac_bin
 
       # base: exe di avvio con Python, Qt, librerie (PortAudio con ASIO) e una copia interna del programma
       - name: Crea la base (cartella)
@@ -201,6 +205,7 @@ jobs:
           cp src/*.py src/*.png src/*.pdf dist/VinylRecord/app/
           cp vr_cattura.exe dist/VinylRecord/app/
           cp cattura_mac_bin/vr_cattura_mac dist/VinylRecord/app/
+          cp cattura_mac_bin/AudioLabCavo.driver.zip dist/VinylRecord/app/
 
       - name: Prova dell'app compilata
         shell: pwsh
@@ -344,6 +349,10 @@ jobs:
         with:
           name: vr_cattura_mac
           path: cattura_mac_bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: AudioLabCavo
+          path: cattura_mac_bin
 
       - name: Cartella del programma
         run: |
@@ -352,6 +361,7 @@ jobs:
           cp src/*.py src/*.png src/*.pdf pacchetto/VinylRecord/app/
           cp cattura_mac_bin/vr_cattura_mac pacchetto/VinylRecord/app/
           chmod +x pacchetto/VinylRecord/app/vr_cattura_mac
+          cp cattura_mac_bin/AudioLabCavo.driver.zip pacchetto/VinylRecord/app/
           cp src/Guida_VinylRecord.pdf pacchetto/VinylRecord/
           cp LEGGIMI_Mac.txt pacchetto/VinylRecord/LEGGIMI.txt
           cp LICENSE pacchetto/VinylRecord/LICENSE.txt
@@ -373,6 +383,21 @@ jobs:
           $EXE --prova-finestra finestra.txt Finestra_Mac.png
           cat finestra.txt
           grep -qx ok finestra.txt || { echo "La finestra non si apre"; exit 1; }
+
+      - name: Prova di Installa… e Togli… (AudioLab Cavo)
+        run: |
+          APP=pacchetto/VinylRecord/app
+          cmd() { python3 -c "import sys; sys.path.insert(0, '$APP'); import cattura; print(cattura.comando_cavo($1, '$APP/AudioLabCavo.driver.zip'))"; }
+          sudo sh -c "$(cmd True)"
+          for i in $(seq 1 20); do $APP/vr_cattura_mac info | grep -q '"cavo":true' && break; sleep 2; done
+          $APP/vr_cattura_mac info | tee info1.json
+          grep -q '"cavo":true' info1.json || { echo "Installa…: il cavo non compare"; exit 1; }
+          ls -la@ /Library/Audio/Plug-Ins/HAL/AudioLabCavo.driver
+          sudo sh -c "$(cmd False)"
+          for i in $(seq 1 20); do $APP/vr_cattura_mac info | grep -q '"cavo":false' && break; sleep 2; done
+          $APP/vr_cattura_mac info | tee info2.json
+          grep -q '"cavo":false' info2.json || { echo "Togli…: il cavo è ancora lì"; exit 1; }
+          echo "Installa… e Togli… provati"
 
       - name: Versione minima di macOS
         run: |

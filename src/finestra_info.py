@@ -1,6 +1,7 @@
 """Finestra Informazioni (versione, guida PDF, crediti, licenza) e Impostazioni (tema, cartelle)."""
 
 import os
+import sys
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QPixmap
@@ -18,6 +19,8 @@ CREDITI = [
     ("SciPy", "ricampionamento della copia CD", "BSD", "https://scipy.org"),
     ("sounddevice", "ingressi audio", "MIT", "https://python-sounddevice.readthedocs.io"),
     ("PortAudio", "driver ASIO, WASAPI, Core Audio", "MIT", "https://www.portaudio.com"),
+    ("BlackHole (Existential Audio)", "codice di partenza di AudioLab Cavo, Mac", "GPL-3.0",
+     "https://github.com/ExistentialAudio/BlackHole"),
 ]
 
 
@@ -52,12 +55,13 @@ class FinestraInfo(QDialog):
     """Due schede: Informazioni e Impostazioni."""
 
     tema_cambiato = Signal(str)
+    cavo_cambiato = Signal()
 
     def __init__(self, parent, versione, base, impostazioni, icona_png=None, scheda=0):
         super().__init__(parent)
         self.setWindowTitle("VinylRecord · Informazioni")
         # misura fissa minima: con i testi a capo Qt calcolerebbe un'altezza troppo bassa
-        self.setMinimumSize(600, 660)
+        self.setMinimumSize(600, 820 if sys.platform == "darwin" else 660)   # Mac: c'è AudioLab Cavo
         self.imp = impostazioni
         schede = QTabWidget()
         schede.setDocumentMode(True)
@@ -195,6 +199,24 @@ class FinestraInfo(QDialog):
         riga_ao.addWidget(b)
         lay.addLayout(riga_ao)
 
+        if sys.platform == "darwin":
+            lay.addWidget(_separatore())
+            lay.addWidget(_label("AudioLab Cavo", "sezione"))
+            riga_c = QHBoxLayout()
+            self.lbl_cavo = _label("", "etichetta")
+            riga_c.addWidget(self.lbl_cavo, 1)
+            self.btn_cavo = QPushButton("")
+            self.btn_cavo.setObjectName("piccolo")
+            self.btn_cavo.clicked.connect(self._installa_cavo)
+            riga_c.addWidget(self.btn_cavo)
+            lay.addLayout(riga_c)
+            lay.addWidget(_label("Cavo audio virtuale per registrare il suono del Mac (sorgente «Suono "
+                                 "del Mac con AudioLab Cavo»). Serve sui Mac con macOS più vecchio "
+                                 "della 14.2; sugli altri basta «Suono del Mac». Chiede la password "
+                                 "di amministratore. Fatto dal codice di BlackHole (GPL-3.0).",
+                                 "etichetta"))
+            self._stato_cavo()
+
         lay.addWidget(_separatore())
         lay.addWidget(_label("Cartelle", "sezione"))
         lay.addWidget(_label("Bozze: %s" % os.path.join(imp.cartella(), "Bozze"), "etichetta"))
@@ -208,6 +230,43 @@ class FinestraInfo(QDialog):
         w = QWidget()
         w.setLayout(lay)
         return w
+
+    def _stato_cavo(self, messaggio=None):
+        import cattura
+        installato = cattura.cavo_installato()
+        testo = "Installato" if installato else "Non installato"
+        if messaggio:
+            testo += " · " + messaggio
+        self.lbl_cavo.setText(testo)
+        self.btn_cavo.setText("Togli…" if installato else "Installa…")
+        registra = getattr(getattr(self.parent(), "reg", None), "registra", False)
+        self.btn_cavo.setEnabled(not registra and (installato or cattura.zip_cavo() is not None))
+        if registra:
+            self.btn_cavo.setToolTip("Prima ferma la registrazione")
+
+    def _installa_cavo(self):
+        """Installa o toglie il cavo. Core Audio riparte: l'ingresso aperto si chiude prima
+        e si riapre dopo (lo fa la finestra principale con cavo_cambiato)."""
+        import cattura
+        from PySide6.QtWidgets import QApplication
+        genitore = self.parent()
+        if genitore is not None and hasattr(genitore, "reg"):
+            genitore.reg.chiudi()
+        installa = not cattura.cavo_installato()
+        self.lbl_cavo.setText("Inserisci la password nella finestra di macOS…")
+        self.btn_cavo.setEnabled(False)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        QApplication.processEvents()
+        try:
+            ok, msg = cattura.installa_cavo(installa)
+        finally:
+            QApplication.restoreOverrideCursor()
+        if not ok and msg == "annullato":
+            msg = "annullato"
+        elif not ok:
+            msg = "errore: " + msg
+        self._stato_cavo(msg)
+        self.cavo_cambiato.emit()
 
     def _cambia_ao(self):
         genitore = self.parent()
