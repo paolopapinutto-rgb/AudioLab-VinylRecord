@@ -68,10 +68,53 @@ jobs:
           ./vr_cattura_mac --versione
           ./vr_cattura_mac info || true
           ./vr_cattura_mac sessioni || true
+
+      # AudioLab Cavo: cavo audio virtuale (driver HAL), dal codice di BlackHole
+      # (GPL-3.0) con nome e identificativi propri; per i Mac senza cattura nativa
+      - name: Compila AudioLab Cavo (driver)
+        run: |
+          D=AudioLabCavo.driver
+          rm -rf $D && mkdir -p $D/Contents/MacOS $D/Contents/Resources
+          clang -O2 -bundle -arch x86_64 -arch arm64 -mmacosx-version-min=10.13 \
+            -DkDriver_Name='"AudioLab Cavo"' -DkDevice_Name='"AudioLab Cavo"' \
+            -DkDevice2_Name='"AudioLab Cavo 2"' -DkPlugIn_BundleID='"it.audiolab.cavo"' \
+            -DkPlugIn_Icon='"AudioLabCavo.icns"' -DkManufacturer_Name='"AudioLab"' \
+            -DkHas_Driver_Name_Format=0 -DkNumber_Of_Channels=2 \
+            -framework CoreAudio -framework CoreFoundation -framework Accelerate \
+            -o $D/Contents/MacOS/AudioLabCavo cattura/mac/cavo/cavo.c
+          cp cattura/mac/cavo/Info.plist $D/Contents/Info.plist
+          cp assets/icona/icona.icns $D/Contents/Resources/AudioLabCavo.icns
+          cp cattura/mac/cavo/LEGGIMI.md cattura/mac/cavo/LICENSE_BlackHole.txt $D/Contents/Resources/
+          codesign --force --sign - $D
+          codesign --verify --strict $D && echo "firma ok"
+          lipo -info $D/Contents/MacOS/AudioLabCavo
+          otool -l -arch x86_64 $D/Contents/MacOS/AudioLabCavo | grep -m1 -A2 minos
+          ditto -c -k --keepParent $D AudioLabCavo.driver.zip
+
+      # prova vera: installa il cavo sulla macchina di GitHub e controlla che macOS lo veda
+      - name: Prova di installazione del cavo
+        run: |
+          sudo mkdir -p /Library/Audio/Plug-Ins/HAL
+          sudo cp -R AudioLabCavo.driver /Library/Audio/Plug-Ins/HAL/
+          sudo killall -9 coreaudiod || true
+          for i in $(seq 1 20); do
+            system_profiler SPAudioDataType > audio.txt 2>/dev/null
+            grep -q "AudioLab Cavo" audio.txt && break
+            sleep 2
+          done
+          cat audio.txt
+          grep -q "AudioLab Cavo" audio.txt || { echo "Il cavo non compare tra i dispositivi audio"; exit 1; }
+          echo "AudioLab Cavo installato e visto da macOS"
+
       - uses: actions/upload-artifact@v4
         with:
           name: vr_cattura_mac
           path: vr_cattura_mac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AudioLabCavo
+          path: AudioLabCavo.driver.zip
 
   windows:
     name: Windows

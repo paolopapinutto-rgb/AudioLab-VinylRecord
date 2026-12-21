@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>Italian</string>
+	<key>CFBundleExecutable</key>
+	<string>AudioLabCavo</string>
+	<key>CFBundleIconFile</key>
+	<string>AudioLabCavo</string>
+	<key>CFBundleIdentifier</key>
+	<string>it.audiolab.cavo</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>AudioLab Cavo</string>
+	<key>CFBundlePackageType</key>
+	<string>BNDL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>10.13</string>
+	<key>CFPlugInFactories</key>
+	<dict>
+		<key>5B1C3A0E-7D2F-4C1B-9E8A-A11AB0CA7001</key>
+		<string>BlackHole_Create</string>
+	</dict>
+	<key>CFPlugInTypes</key>
+	<dict>
+		<key>443ABAB8-E7B3-491A-B985-BEB9187030DB</key>
+		<array>
+			<string>5B1C3A0E-7D2F-4C1B-9E8A-A11AB0CA7001</string>
+		</array>
+	</dict>
+</dict>
+</plist>
