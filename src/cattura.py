@@ -177,6 +177,29 @@ def _uscita():
         return {}
 
 
+def uscite(tempo=8):
+    """Mac: uscite audio vere (casse, cuffie, schede) e quella attuale.
+    dict con ok, attuale (UID) e uscite: lista di dict uid, nome."""
+    try:
+        r = subprocess.run(_comando("uscite"), capture_output=True, timeout=tempo,
+                           stdin=subprocess.DEVNULL)
+        d = _json(r.stdout.decode("utf-8", "replace")) or {}
+    except Exception as e:
+        d = {"ok": False, "errore": str(e)}
+    d.setdefault("uscite", [])
+    return d
+
+
+def imposta_uscita(uid, tempo=8):
+    """Mac: cambia l'uscita audio del Mac."""
+    try:
+        r = subprocess.run(_comando("imposta_uscita", uid), capture_output=True, timeout=tempo,
+                           stdin=subprocess.DEVNULL)
+        return bool((_json(r.stdout.decode("utf-8", "replace")) or {}).get("ok"))
+    except Exception:
+        return False
+
+
 def installa_cavo(installa=True, attesa=20):
     """Installa (o toglie) AudioLab Cavo chiedendo la password di amministratore.
     Dopo l'installazione macOS tende a scegliere il cavo come uscita: si rimette

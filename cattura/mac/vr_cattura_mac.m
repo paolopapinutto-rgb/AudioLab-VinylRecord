@@ -15,6 +15,7 @@
 //                               interrotta di colpo
 //   vr_cattura_mac uscita       uscita attuale: {"ok":true,"uid":"…","nome":"…","vera":true}
 //   vr_cattura_mac imposta_uscita UID   (dopo l'installazione del Cavo macOS lo sceglie da solo)
+//   vr_cattura_mac uscite       uscite vere: {"ok":true,"attuale":"UID","uscite":[{"uid","nome"}]}
 // Durante la cattura: audio su stdout (float32, 2 canali alternati), messaggi
 // su stderr (righe JSON, la prima dice rate e dispositivo). Si ferma quando
 // stdin si chiude.
@@ -179,6 +180,11 @@ static BOOL uscita_vera(AudioObjectID d) {
     UInt32 tipo = 0, n = sizeof(tipo);
     AudioObjectGetPropertyData(d, &at, 0, NULL, &n, &tipo);
     if (tipo == kAudioDeviceTransportTypeAggregate) return NO;
+    AudioObjectPropertyAddress ah = indirizzo(kAudioDevicePropertyIsHidden);
+    UInt32 nascosto = 0;
+    n = sizeof(nascosto);
+    AudioObjectGetPropertyData(d, &ah, 0, NULL, &n, &nascosto);
+    if (nascosto) return NO;
     AudioObjectPropertyAddress as = {kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput, 0};
     n = 0;
     AudioObjectGetPropertyDataSize(d, &as, 0, NULL, &n);
@@ -529,6 +535,30 @@ int main(int argc, const char **argv) {
             scrivi_riga(stdout, [NSString stringWithFormat:@"{\"ok\":true,\"uid\":%@,\"nome\":%@,\"vera\":%@}",
                 json(stringa(d, kAudioDevicePropertyDeviceUID)), json(stringa(d, kAudioObjectPropertyName)),
                 uscita_vera(d) ? @"true" : @"false"]);
+            return 0;
+        }
+        if ([cmd isEqualToString:@"uscite"]) {
+            AudioObjectPropertyAddress a = indirizzo(kAudioHardwarePropertyDevices);
+            UInt32 n = 0;
+            AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &a, 0, NULL, &n);
+            UInt32 quanti = n / sizeof(AudioObjectID);
+            AudioObjectID *ids = calloc(quanti ? quanti : 1, sizeof(AudioObjectID));
+            AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, 0, NULL, &n, ids);
+            quanti = n / sizeof(AudioObjectID);
+            NSMutableArray *voci = [NSMutableArray array];
+            for (UInt32 i = 0; i < quanti; i++) {
+                if (!uscita_vera(ids[i])) continue;
+                [voci addObject:[NSString stringWithFormat:@"{\"uid\":%@,\"nome\":%@}",
+                    json(stringa(ids[i], kAudioDevicePropertyDeviceUID)),
+                    json(stringa(ids[i], kAudioObjectPropertyName))]];
+            }
+            free(ids);
+            NSString *prima = [NSString stringWithContentsOfFile:file_uscita_precedente()
+                                                        encoding:NSUTF8StringEncoding error:nil];
+            AudioObjectID att = uscita_predefinita();
+            NSString *uid_att = uscita_vera(att) ? stringa(att, kAudioDevicePropertyDeviceUID) : prima;
+            scrivi_riga(stdout, [NSString stringWithFormat:@"{\"ok\":true,\"attuale\":%@,\"uscite\":[%@]}",
+                json(uid_att), [voci componentsJoinedByString:@","]]);
             return 0;
         }
         if ([cmd isEqualToString:@"imposta_uscita"] && argc > 2) {

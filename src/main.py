@@ -39,7 +39,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.4.0"
+VERSIONE = "0.4.1"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -507,6 +507,20 @@ class Finestra(QMainWindow):
             w.setEnabled(scheda and not self.reg.registra)
         if not scheda:
             self.chk_esclusivo.setVisible(False)
+        if not scheda and cattura.MAC and not self.reg.registra:
+            # Mac, suono del Mac o app: la Scheda è l'uscita del Mac (dove si sente)
+            self.cb_scheda.setEnabled(self.cb_scheda.count() > 1)
+
+    def _cambia_uscita_mac(self):
+        """Mac: scelta un'altra uscita nel menu Scheda. Si cambia l'uscita del Mac e si
+        riapre la cattura (col Cavo l'uscita multipla va rifatta)."""
+        d = self.cb_scheda.currentData() or {}
+        uid = d.get("uid")
+        if not uid:
+            return
+        self.reg.chiudi()               # col Cavo rimette l'uscita di prima e toglie quella multipla
+        cattura.imposta_uscita(uid)
+        self.apri_sistema()
 
     def apri_sistema(self):
         """Sorgenti «Suono del computer» e «App»: apre la cattura dell'uscita predefinita
@@ -530,11 +544,26 @@ class Finestra(QMainWindow):
         rate = int(inf.get("rate") or 48000)
         dispositivo = inf.get("dispositivo") or "uscita predefinita"
         self._caricamento = True
-        self.cb_scheda.addItem(dispositivo, {"indice": None, "nome": dispositivo,
-                                             "ingressi": 2, "frequenza": rate})
+        lista = cattura.uscite() if cattura.MAC else {}
+        voci = lista.get("uscite")
+        if voci:
+            att = lista.get("attuale")
+            for u in voci:
+                self.cb_scheda.addItem(u["nome"], {"indice": None, "nome": u["nome"], "uid": u["uid"],
+                                                   "ingressi": 2, "frequenza": rate})
+            k = next((i for i, u in enumerate(voci) if u["uid"] == att), -1)
+            if k < 0:
+                k = next((i for i, u in enumerate(voci) if u["nome"] == dispositivo), 0)
+            self.cb_scheda.setCurrentIndex(k)
+            self.cb_scheda.setToolTip("Uscita del Mac: dove senti il suono. La registrazione non "
+                                      "cambia, resta digitale.")
+        else:
+            self.cb_scheda.addItem(dispositivo, {"indice": None, "nome": dispositivo,
+                                                 "ingressi": 2, "frequenza": rate})
         self.cb_ingressi.addItem("1-2", [0, 1])
         self.cb_frequenza.addItem(_khz(rate), rate)
         self._caricamento = False
+        self._abilita_scelte_scheda()
         cavo = self.sorgente() == "cavo"
         if app is not None:
             nome_app = app.get("nome") or app.get("exe")
@@ -677,6 +706,10 @@ class Finestra(QMainWindow):
                 self.cb_ingressi.currentData())
 
     def _cambio(self, cosa):
+        if (cosa == "scheda" and cattura.MAC and self.sorgente() != "scheda"
+                and not self._caricamento and not self.reg.registra):
+            self._cambia_uscita_mac()
+            return
         if self._caricamento or self.reg.registra or self.sorgente() != "scheda":
             return
         if cosa == "driver":

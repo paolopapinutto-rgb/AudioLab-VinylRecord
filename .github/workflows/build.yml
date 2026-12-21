@@ -68,6 +68,7 @@ jobs:
           ./vr_cattura_mac --versione
           ./vr_cattura_mac info || true
           ./vr_cattura_mac sessioni || true
+          ./vr_cattura_mac uscite
 
       # AudioLab Cavo: cavo audio virtuale (driver HAL), dal codice di BlackHole
       # (GPL-3.0) con nome e identificativi propri; per i Mac senza cattura nativa

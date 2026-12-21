@@ -348,3 +348,39 @@ def test_bilancia_mono(tmp_path, monkeypatch):
     assert d.bilanciamento() == 0.0 and "mono" in d.lbl_misura.text()
     d.close()
     f.close()
+
+
+def test_mac_scegli_uscita(tmp_path, monkeypatch):
+    """Mac, suono del Mac: il menu Scheda elenca le uscite e cambiarla riapre la cattura."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import cattura
+    from test_cattura import FINTO
+    monkeypatch.setattr(cattura, "disponibile", lambda: True)
+    monkeypatch.setattr(cattura, "_comando", lambda *a: [sys.executable, FINTO] + list(a))
+    monkeypatch.setattr(cattura, "_SENZA_FINESTRA", 0)
+    monkeypatch.setattr(cattura, "MAC", True)
+    monkeypatch.setattr(cattura, "permesso_nel_pacchetto", lambda: True)
+    monkeypatch.setattr(cattura, "ripristina_uscita", lambda: None)
+    stato = {"attuale": "mini"}
+    monkeypatch.setattr(cattura, "uscite", lambda: {
+        "ok": True, "attuale": stato["attuale"],
+        "uscite": [{"uid": "mini", "nome": "Altoparlanti Mac mini"},
+                   {"uid": "presonus", "nome": "Studio 26"}]})
+    scelte = []
+
+    def imposta(uid):
+        scelte.append(uid)
+        stato["attuale"] = uid
+        return True
+    monkeypatch.setattr(cattura, "imposta_uscita", imposta)
+    app, f = _finestra(tmp_path, monkeypatch)
+    f.cb_sorgente.setCurrentIndex(f.cb_sorgente.findData("sistema"))
+    assert f.btn_rec.isEnabled(), f.lbl_ingresso.text()
+    assert [f.cb_scheda.itemText(i) for i in range(f.cb_scheda.count())] == [
+        "Altoparlanti Mac mini", "Studio 26"]
+    assert f.cb_scheda.isEnabled() and f.cb_scheda.currentText() == "Altoparlanti Mac mini"
+    assert not f.cb_driver.isEnabled() and not f.cb_frequenza.isEnabled()
+    f.cb_scheda.setCurrentIndex(1)
+    assert scelte == ["presonus"]
+    assert f.cb_scheda.currentText() == "Studio 26" and f.btn_rec.isEnabled()
+    f.close()
