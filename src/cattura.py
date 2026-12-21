@@ -12,6 +12,7 @@ così il Registratore lo usa come una scheda qualsiasi.
 
 import json
 import os
+import posixpath
 import subprocess
 import sys
 import threading
@@ -132,7 +133,7 @@ def zip_cavo():
 
 
 def cavo_installato():
-    return MAC and os.path.isdir(os.path.join(CARTELLA_HAL, NOME_CAVO))
+    return MAC and os.path.isdir(posixpath.join(CARTELLA_HAL, NOME_CAVO))
 
 
 def _q(testo):
@@ -143,7 +144,7 @@ def _q(testo):
 def comando_cavo(installa, zip_path=None):
     """Comando di shell (da eseguire come amministratore) che installa o toglie il cavo
     e fa ripartire Core Audio."""
-    dest = os.path.join(CARTELLA_HAL, NOME_CAVO)
+    dest = posixpath.join(CARTELLA_HAL, NOME_CAVO)    # percorsi del Mac anche nelle prove su Windows
     parti = ["rm -rf %s" % _q(dest)]
     if installa:
         parti = ["mkdir -p %s" % _q(CARTELLA_HAL)] + parti + [
