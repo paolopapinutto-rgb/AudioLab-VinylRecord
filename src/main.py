@@ -39,7 +39,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.3.7"
+VERSIONE = "0.3.8"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -131,6 +131,31 @@ class Finestra(QMainWindow):
         if self.imp.get("controlla_aggiornamenti") and aggiorna.cartella_programma():
             QTimer.singleShot(2500, self._controllo_silenzioso)
 
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        if sys.platform == "darwin" and not getattr(self, "_larghezza_fatta", False):
+            self._larghezza_fatta = True
+            self._adatta_larghezza()
+
+    def _adatta_larghezza(self):
+        """Larghezza minima = quella che serve al contenuto (sul Mac i caratteri sono più
+        larghi che su Windows): senza, al primo avvio Qt faceva scorrere il contenuto di
+        lato e il bordo sinistro restava tagliato. Solo sul Mac: su Windows va già bene."""
+        radice = self.scorrimento.widget()
+        radice.adjustSize()
+        serve = (radice.minimumSizeHint().width()
+                 + self.scorrimento.verticalScrollBar().sizeHint().width() + 2
+                 + self.width() - self.scorrimento.viewport().width()
+                 - (self.scorrimento.verticalScrollBar().width()
+                    if self.scorrimento.verticalScrollBar().isVisible() else 0))
+        schermo = self.screen() or QGuiApplication.primaryScreen()
+        massimo = schermo.availableGeometry().width() - 20 if schermo else 1900
+        serve = min(serve, massimo)
+        self.setMinimumWidth(serve)
+        if self.width() < serve:
+            self.resize(serve, self.height())
+        self.scorrimento.horizontalScrollBar().setValue(0)
+
     # ------------------------------------------------------------ interfaccia
     def _costruisci(self):
         radice = QWidget()
@@ -141,7 +166,11 @@ class Finestra(QMainWindow):
         self.scorrimento.setObjectName("radice")
         self.scorrimento.setWidgetResizable(True)
         self.scorrimento.setFrameShape(QFrame.NoFrame)
-        self.scorrimento.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # la finestra si allarga quanto il contenuto (vedi _adatta_larghezza); la barra
+        # orizzontale compare solo se lo schermo è più stretto, così non resta mai un
+        # pezzo nascosto a sinistra
+        self.scorrimento.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarAsNeeded if sys.platform == "darwin" else Qt.ScrollBarAlwaysOff)
         self.scorrimento.setWidget(radice)
         self.setCentralWidget(self.scorrimento)
         v = QVBoxLayout(radice)
