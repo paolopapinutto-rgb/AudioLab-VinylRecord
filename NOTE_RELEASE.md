@@ -1,6 +1,6 @@
-# AudioLab - VinylRecord 0.3.6
+# AudioLab - VinylRecord 0.4.2
 
-Registrazione dei dischi in vinile (e, su Windows, del suono del computer o di una singola app), stabile e senza "progetti" da salvare: l'audio viene scritto sul disco mentre registri. Fa parte di AudioLab insieme ad AudioOptimizer, che si occupa del restauro e del suono.
+Registrazione dei dischi in vinile e del suono del computer o di una singola app (Windows e Mac), stabile e senza "progetti" da salvare: l'audio viene scritto sul disco mentre registri. Fa parte di AudioLab insieme ad AudioOptimizer, che si occupa del restauro e del suono.
 
 ## Scarica
 
@@ -20,7 +20,7 @@ Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M
 
 ## Cosa fa
 
-- **Sorgente:** scheda audio (giradischi e apparecchi collegati agli ingressi); su Windows anche **suono del computer** (Windows 10 e 11) e **singola app**, per esempio Spotify o il browser (Windows 11).
+- **Sorgente:** scheda audio (giradischi e apparecchi collegati agli ingressi); su Windows anche **suono del computer** (Windows 10 e 11) e **singola app**, per esempio Spotify o il browser (Windows 11); sul Mac **suono del Mac** e **singola app** (macOS 14.2 o più recente, niente da installare) oppure, su qualsiasi Mac dalla 10.13 (Catalina compreso), con il cavo virtuale **AudioLab Cavo**.
 - **Driver:** ASIO (consigliato) e WASAPI esclusivo su Windows, Core Audio su Mac; scelta della scheda, della coppia di ingressi e della frequenza (44,1 – 192 kHz), con le sole frequenze che la scheda accetta.
 - **Stabile:** se il driver non si apre il programma non si blocca e spiega il motivo in italiano (scheda occupata da un altro programma, frequenza non accettata, scheda scollegata…), con il pulsante Riprova. Se la scheda si scollega mentre registri, quanto registrato resta salvato.
 - **Livelli:** indicatori con tenuta del picco, picco massimo, spie CLIP e **bilanciamento L/R** dal vivo (differenza media tra i canali sulla musica).
@@ -31,6 +31,15 @@ Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M
 - **Esporta:** master in 24 bit o 32 bit float alla frequenza della registrazione (copia identica al bit se il formato è lo stesso), **copia CD 16 bit / 44,1 kHz** con ricampionamento di alta qualità (piatto fino a circa 20 kHz, oltre 100 dB di attenuazione sopra 22,05 kHz) e dither TPDF, e **MP3 320 kbps**. Master e copia CD in **WAV, FLAC o AIFF**. Con **Bilancia i canali** il canale più forte viene abbassato nei file esportati, misurando la differenza con un clic.
 
 Le registrazioni vanno in `Documenti/AudioLab VinylRecord` (si può cambiare dal programma).
+
+## Novità dalla 0.3.7 alla 0.4.2 (Mac)
+
+- **Suono del Mac e singole app** (Safari, Chrome con YouTube, Spotify…) con la cattura di macOS 14.2 o più recente: registrazione digitale, niente driver da installare. La prima volta macOS chiede il permesso di registrare l'audio di sistema.
+- **AudioLab Cavo:** cavo audio virtuale per i Mac più vecchi, Catalina compreso. Si installa da Informazioni → Impostazioni (con la password di amministratore); scegliendo «Suono del Mac con AudioLab Cavo» VinylRecord mette da solo l'uscita «casse + Cavo», così senti e registri, e alla fine la rimette com'era. È fatto dal codice di BlackHole (Existential Audio, GPL-3.0), con nome e identificativi propri.
+- Con il suono del Mac o un'app il menu **Scheda** sceglie l'uscita del Mac (casse, cuffie, scheda audio) senza passare dalle Impostazioni di Sistema.
+- La finestra si allarga quanto serve al contenuto: niente più bordo sinistro tagliato al primo avvio.
+- Su Windows non cambia niente.
+- Sul Mac, chi ha una versione scaricata prima della 0.3.7 scarica una volta il `.dmg` (il permesso per l'audio di sistema sta dentro l'app); poi si torna ad aggiornare col pulsante **Aggiorna**.
 
 ## Novità dalla 0.3.4 alla 0.3.6
 
