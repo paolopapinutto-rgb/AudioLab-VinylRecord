@@ -175,7 +175,8 @@ static int cmd_sessioni(void) {
             pid_t r = [p[@"resp"] intValue];
             if (r == io || r == getpid() || r == getppid()) continue;
             NSRunningApplication *ra = [NSRunningApplication runningApplicationWithProcessIdentifier:r];
-            if (!ra) continue;                    // servizi di sistema: non sono app
+            // solo le app vere (con l'icona nel Dock), non i servizi di sistema
+            if (!ra || ra.activationPolicy != NSApplicationActivationPolicyRegular) continue;
             NSMutableDictionary *d = app[@(r)];
             if (!d) {
                 d = [@{@"pid": @(r), @"nome": nome_processo(r),

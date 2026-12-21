@@ -168,7 +168,7 @@ def test_sorgente_suono_del_computer(tmp_path, monkeypatch):
     assert k > 0
     f.cb_sorgente.setCurrentIndex(k)
     assert f.btn_rec.isEnabled(), f.lbl_ingresso.text()
-    assert "suono del computer" in f.lbl_ingresso.text()
+    assert ("suono del Mac" if cattura.MAC else "suono del computer") in f.lbl_ingresso.text()
     assert f.cb_frequenza.currentData() == 48000 and not f.cb_driver.isEnabled()
     f.btn_rec.click()
     fine = time.time() + 10
@@ -196,7 +196,9 @@ def test_sorgente_singola_app(tmp_path, monkeypatch):
     monkeypatch.setattr(cattura, "_SENZA_FINESTRA", 0)
     app, f = _finestra(tmp_path, monkeypatch)
     testi = [f.cb_sorgente.itemText(i) for i in range(f.cb_sorgente.count())]
-    assert testi == ["Scheda audio (ingressi)", "Suono del computer (tutto)", "App: Spotify",
+    assert testi == ["Scheda audio (ingressi)",
+                     "Suono del Mac (tutto)" if cattura.MAC else "Suono del computer (tutto)",
+                     "App: Spotify",
                      "App: Google Chrome (ferma)"]
     f.cb_sorgente.setCurrentIndex(2)
     assert f.btn_rec.isEnabled(), f.lbl_ingresso.text()
