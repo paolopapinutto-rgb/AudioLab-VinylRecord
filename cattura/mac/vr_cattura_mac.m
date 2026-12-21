@@ -9,6 +9,10 @@
 //   vr_cattura_mac sessioni     app che usano l'audio
 //   vr_cattura_mac sistema      cattura tutto il suono del Mac
 //   vr_cattura_mac app PID      cattura solo l'app PID (con i suoi processi di aiuto)
+//   vr_cattura_mac cavo         con AudioLab Cavo (anche prima di macOS 14.2): mette
+//                               come uscita «uscita attuale + Cavo» e registra dal Cavo
+//   vr_cattura_mac ripristina   rimette l'uscita di prima se una cattura col Cavo si è
+//                               interrotta di colpo
 // Durante la cattura: audio su stdout (float32, 2 canali alternati), messaggi
 // su stderr (righe JSON, la prima dice rate e dispositivo). Si ferma quando
 // stdin si chiude.
@@ -32,7 +36,9 @@
 #include <stdio.h>
 #include <unistd.h>
 
-#define VERSIONE 1
+#define VERSIONE 2
+#define CAVO_UID "AudioLab Cavo_UID"
+#define USCITA_UID "it.audiolab.vinylrecord.uscita"
 
 static NSString *json(NSString *s) {
     if (!s) return @"\"\"";
@@ -70,9 +76,12 @@ static int errore(NSString *testo, OSStatus st) {
     return 1;
 }
 
+static BOOL cavo_installato(void);
+
 static int non_supportato(BOOL su_stdout) {
-    NSString *r = @"{\"ok\":false,\"supportato\":false,\"per_app\":false,\"app\":[],"
-                  @"\"errore\":\"serve macOS 14.2 o più recente\"}";
+    NSString *r = [NSString stringWithFormat:@"{\"ok\":false,\"supportato\":false,\"per_app\":false,"
+                   @"\"app\":[],\"cavo\":%@,\"errore\":\"serve macOS 14.2 o più recente\"}",
+                   cavo_installato() ? @"true" : @"false"];
     scrivi_riga(su_stdout ? stdout : stderr, r);
     return 1;
 }
@@ -128,18 +137,166 @@ static NSString *nome_processo(pid_t pid) {
     return [NSString stringWithFormat:@"processo %d", pid];
 }
 
+// stdout: scrive tutto o esce (VinylRecord ha chiuso)
+static void scrivi_audio(const float *dati, size_t campioni) {
+    const char *p = (const char *)dati;
+    size_t resto = campioni * sizeof(float);
+    while (resto) {
+        ssize_t n = write(1, p, resto);
+        if (n <= 0) _exit(0);
+        p += n;
+        resto -= (size_t)n;
+    }
+}
+
+// ------------------------------------------------------------- AudioLab Cavo
+static AudioObjectID dispositivo_da_uid(NSString *uid) {
+    AudioObjectPropertyAddress a = indirizzo(kAudioHardwarePropertyDevices);
+    UInt32 n = 0;
+    if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &a, 0, NULL, &n) != noErr) return 0;
+    UInt32 quanti = n / sizeof(AudioObjectID);
+    AudioObjectID *ids = calloc(quanti ? quanti : 1, sizeof(AudioObjectID));
+    AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, 0, NULL, &n, ids);
+    quanti = n / sizeof(AudioObjectID);
+    AudioObjectID trovato = kAudioObjectUnknown;
+    for (UInt32 i = 0; i < quanti; i++) {
+        if ([stringa(ids[i], kAudioDevicePropertyDeviceUID) isEqualToString:uid]) { trovato = ids[i]; break; }
+    }
+    free(ids);
+    return trovato;
+}
+
+static BOOL cavo_installato(void) { return dispositivo_da_uid(@CAVO_UID) != kAudioObjectUnknown; }
+
+static NSString *file_uscita_precedente(void) {
+    NSString *c = [NSHomeDirectory() stringByAppendingPathComponent:
+                   @"Library/Application Support/AudioLab VinylRecord"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:c withIntermediateDirectories:YES
+                                               attributes:nil error:nil];
+    return [c stringByAppendingPathComponent:@"uscita_precedente.txt"];
+}
+
+static void imposta_uscita(AudioObjectID d) {
+    AudioObjectPropertyAddress a = indirizzo(kAudioHardwarePropertyDefaultOutputDevice);
+    AudioObjectSetPropertyData(kAudioObjectSystemObject, &a, 0, NULL, sizeof(d), &d);
+}
+
+// rimette l'uscita salvata e toglie l'uscita multipla rimasta da una cattura interrotta
+static int ripristina(BOOL stampa) {
+    AudioObjectID agg = dispositivo_da_uid(@USCITA_UID);
+    NSString *f = file_uscita_precedente();
+    NSString *prima = [NSString stringWithContentsOfFile:f encoding:NSUTF8StringEncoding error:nil];
+    BOOL fatto = NO;
+    if (agg != kAudioObjectUnknown) {
+        AudioObjectID d = prima.length ? dispositivo_da_uid(prima) : kAudioObjectUnknown;
+        if (d != kAudioObjectUnknown && uscita_predefinita() == agg) imposta_uscita(d);
+        AudioHardwareDestroyAggregateDevice(agg);
+        fatto = YES;
+    }
+    [[NSFileManager defaultManager] removeItemAtPath:f error:nil];
+    if (stampa)
+        scrivi_riga(stdout, [NSString stringWithFormat:@"{\"ok\":true,\"ripristinato\":%@}",
+                             fatto ? @"true" : @"false"]);
+    return 0;
+}
+
+static int cattura_cavo(void) {
+    ripristina(NO);                                  // eventuali avanzi di prima
+    AudioObjectID cavo = dispositivo_da_uid(@CAVO_UID);
+    if (cavo == kAudioObjectUnknown)
+        return errore(@"AudioLab Cavo non è installato (Informazioni → Impostazioni)", 0);
+    AudioObjectID uscita = uscita_predefinita();
+    NSString *uid_uscita = stringa(uscita, kAudioDevicePropertyDeviceUID);
+    if (uscita == kAudioObjectUnknown || !uid_uscita || uscita == cavo)
+        return errore(@"scegli prima l'uscita audio del Mac (casse o cuffie) nelle Impostazioni di "
+                      @"Sistema → Suono", 0);
+    NSString *nome = stringa(uscita, kAudioObjectPropertyName) ?: @"uscita";
+
+    // il cavo alla stessa frequenza dell'uscita: niente conversioni
+    Float64 rate = frequenza(uscita);
+    if (rate > 0) {
+        AudioObjectPropertyAddress ar = indirizzo(kAudioDevicePropertyNominalSampleRate);
+        AudioObjectSetPropertyData(cavo, &ar, 0, NULL, sizeof(rate), &rate);
+    }
+
+    // uscita multipla (pubblica, altrimenti non può fare da uscita del Mac)
+    [uid_uscita writeToFile:file_uscita_precedente() atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    NSDictionary *desc = @{
+        @kAudioAggregateDeviceNameKey: [NSString stringWithFormat:@"%@ + AudioLab Cavo", nome],
+        @kAudioAggregateDeviceUIDKey: @USCITA_UID,
+        @kAudioAggregateDeviceIsPrivateKey: @NO,
+        @kAudioAggregateDeviceIsStackedKey: @YES,
+        @kAudioAggregateDeviceMasterSubDeviceKey: uid_uscita,
+        @kAudioAggregateDeviceSubDeviceListKey: @[
+            @{@kAudioSubDeviceUIDKey: uid_uscita},
+            @{@kAudioSubDeviceUIDKey: @CAVO_UID, @kAudioSubDeviceDriftCompensationKey: @YES}],
+    };
+    AudioObjectID agg = kAudioObjectUnknown;
+    OSStatus st = AudioHardwareCreateAggregateDevice((__bridge CFDictionaryRef)desc, &agg);
+    if (st != noErr) {
+        [[NSFileManager defaultManager] removeItemAtPath:file_uscita_precedente() error:nil];
+        return errore(@"non riesco a creare l'uscita multipla col Cavo", st);
+    }
+    usleep(300000);
+    imposta_uscita(agg);
+
+    // registra dall'ingresso del cavo
+    dispatch_queue_t coda = dispatch_queue_create("vr_cavo", DISPATCH_QUEUE_SERIAL);
+    __block float *buf = NULL;
+    __block size_t buf_n = 0;
+    AudioDeviceIOProcID proc = NULL;
+    st = AudioDeviceCreateIOProcIDWithBlock(&proc, cavo, coda,
+        ^(const AudioTimeStamp *now, const AudioBufferList *in, const AudioTimeStamp *t_in,
+          AudioBufferList *out, const AudioTimeStamp *t_out) {
+            if (!in || in->mNumberBuffers == 0) return;
+            UInt32 ch = in->mBuffers[0].mNumberChannels ? in->mBuffers[0].mNumberChannels : 2;
+            UInt32 frame = in->mBuffers[0].mDataByteSize / (sizeof(float) * ch);
+            if (!frame) return;
+            if (buf_n < (size_t)frame * 2) {
+                free(buf);
+                buf_n = (size_t)frame * 2;
+                buf = malloc(buf_n * sizeof(float));
+            }
+            const float *x = in->mBuffers[0].mData;
+            for (UInt32 i = 0; i < frame; i++) {
+                buf[2*i] = x[i*ch];
+                buf[2*i+1] = ch > 1 ? x[i*ch+1] : x[i*ch];
+            }
+            scrivi_audio(buf, (size_t)frame * 2);
+        });
+    if (st == noErr) st = AudioDeviceStart(cavo, proc);
+    if (st != noErr) {
+        if (proc) AudioDeviceDestroyIOProcID(cavo, proc);
+        ripristina(NO);
+        return errore(@"non riesco a registrare da AudioLab Cavo", st);
+    }
+    scrivi_riga(stderr, [NSString stringWithFormat:
+        @"{\"ok\":true,\"versione\":%d,\"rate\":%d,\"canali\":2,\"cavo\":true,\"float\":true,"
+        @"\"dispositivo\":%@}", VERSIONE, (int)(frequenza(cavo) + 0.5), json(nome)]);
+
+    char scarto[256];
+    while (read(0, scarto, sizeof(scarto)) > 0) {}
+
+    AudioDeviceStop(cavo, proc);
+    AudioDeviceDestroyIOProcID(cavo, proc);
+    ripristina(NO);
+    return 0;
+}
+
 // ------------------------------------------------------------- comandi
 static int cmd_info(void) {
-    if (@available(macOS 14.2, *)) {
-        AudioObjectID d = uscita_predefinita();
-        if (d == kAudioObjectUnknown) return errore(@"nessuna uscita audio predefinita", 0);
-        NSString *nome = stringa(d, kAudioObjectPropertyName) ?: @"uscita predefinita";
-        scrivi_riga(stdout, [NSString stringWithFormat:
-            @"{\"ok\":true,\"versione\":%d,\"supportato\":true,\"rate\":%d,\"dispositivo\":%@}",
-            VERSIONE, (int)(frequenza(d) + 0.5), json(nome)]);
-        return 0;
-    }
-    return non_supportato(YES);
+    BOOL nativa = NO;
+    if (@available(macOS 14.2, *)) nativa = YES;
+    BOOL cavo = cavo_installato();
+    if (!nativa && !cavo) return non_supportato(YES);
+    AudioObjectID d = uscita_predefinita();
+    if (d == kAudioObjectUnknown) return errore(@"nessuna uscita audio predefinita", 0);
+    NSString *nome = stringa(d, kAudioObjectPropertyName) ?: @"uscita predefinita";
+    scrivi_riga(stdout, [NSString stringWithFormat:
+        @"{\"ok\":true,\"versione\":%d,\"supportato\":%@,\"cavo\":%@,\"rate\":%d,"
+        @"\"dispositivo\":%@}", VERSIONE, nativa ? @"true" : @"false", cavo ? @"true" : @"false",
+        (int)(frequenza(d) + 0.5), json(nome)]);
+    return 0;
 }
 
 static NSArray *processi_audio(void) API_AVAILABLE(macos(14.2)) {
@@ -192,23 +349,11 @@ static int cmd_sessioni(void) {
                 json(d[@"nome"]), json(d[@"exe"]), [d[@"attiva"] boolValue] ? @"true" : @"false"]];
         }
         scrivi_riga(stdout, [NSString stringWithFormat:
-            @"{\"ok\":true,\"supportato\":true,\"per_app\":true,\"app\":[%@]}",
-            [voci componentsJoinedByString:@","]]);
+            @"{\"ok\":true,\"supportato\":true,\"per_app\":true,\"cavo\":%@,\"app\":[%@]}",
+            cavo_installato() ? @"true" : @"false", [voci componentsJoinedByString:@","]]);
         return 0;
     }
     return non_supportato(YES);
-}
-
-// stdout: scrive tutto o esce (VinylRecord ha chiuso)
-static void scrivi_audio(const float *dati, size_t campioni) {
-    const char *p = (const char *)dati;
-    size_t resto = campioni * sizeof(float);
-    while (resto) {
-        ssize_t n = write(1, p, resto);
-        if (n <= 0) _exit(0);
-        p += n;
-        resto -= (size_t)n;
-    }
 }
 
 static int cattura(pid_t pid_app) {
@@ -343,11 +488,14 @@ int main(int argc, const char **argv) {
         if ([cmd isEqualToString:@"info"]) return cmd_info();
         if ([cmd isEqualToString:@"sessioni"]) return cmd_sessioni();
         if ([cmd isEqualToString:@"sistema"]) return cattura(0);
+        if ([cmd isEqualToString:@"cavo"]) return cattura_cavo();
+        if ([cmd isEqualToString:@"ripristina"]) return ripristina(YES);
         if ([cmd isEqualToString:@"app"] && argc > 2) {
             int pid = atoi(argv[2]);
             if (pid <= 0) return errore(@"PID non valido", 0);
             return cattura(pid);
         }
-        return errore(@"uso: vr_cattura_mac --versione | info | sessioni | sistema | app PID", 0);
+        return errore(@"uso: vr_cattura_mac --versione | info | sessioni | sistema | app PID | "
+                      @"cavo | ripristina", 0);
     }
 }

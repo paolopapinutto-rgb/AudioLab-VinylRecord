@@ -106,6 +106,35 @@ jobs:
           grep -q "AudioLab Cavo" audio.txt || { echo "Il cavo non compare tra i dispositivi audio"; exit 1; }
           echo "AudioLab Cavo installato e visto da macOS"
 
+      # prova della cattura col cavo: uscita multipla, un suono di sistema, uscita rimessa com'era
+      - name: Prova della cattura col cavo
+        run: |
+          ./vr_cattura_mac info | tee prima.json
+          ( sleep 6 ) | ./vr_cattura_mac cavo > cavo.raw 2> cavo.err &
+          sleep 2
+          ./vr_cattura_mac info | tee durante.json
+          afplay /System/Library/Sounds/Glass.aiff || echo "afplay non ha suonato"
+          wait
+          cat cavo.err
+          ./vr_cattura_mac info | tee dopo.json
+          python3 - <<'PY'
+          import array, json
+          dati = open("cavo.raw", "rb").read()
+          a = array.array("f")
+          a.frombytes(dati[: len(dati) // 8 * 8])
+          picco = max((abs(x) for x in a), default=0.0)
+          print("frame catturati:", len(a) // 2, "- picco:", round(picco, 4))
+          testa = json.loads(open("cavo.err").readline())
+          assert testa.get("ok") and testa.get("cavo"), testa
+          assert len(a) // 2 > testa["rate"] * 2, "la cattura col cavo non ha dato audio"
+          prima, durante, dopo = (json.load(open(n + ".json")) for n in ("prima", "durante", "dopo"))
+          print("uscita prima:", prima["dispositivo"], "- durante:", durante["dispositivo"],
+                "- dopo:", dopo["dispositivo"])
+          assert "AudioLab Cavo" in durante["dispositivo"], "l'uscita multipla non era attiva"
+          assert dopo["dispositivo"] == prima["dispositivo"], "l'uscita non è tornata com'era"
+          print("cattura col cavo: ok")
+          PY
+
       - uses: actions/upload-artifact@v4
         with:
           name: vr_cattura_mac

@@ -102,6 +102,25 @@ def sessioni(tempo=8):
     return d
 
 
+def fabbrica_cavo():
+    """Mac: cattura con AudioLab Cavo (uscita attuale + cavo, registra dal cavo)."""
+    def fabbrica(**parametri):
+        return StreamCattura(comando=("cavo",), **parametri)
+    return fabbrica
+
+
+def ripristina_uscita(tempo=8):
+    """Mac: se una cattura col Cavo si è interrotta di colpo, rimette l'uscita di prima."""
+    if not (MAC and disponibile()):
+        return None
+    try:
+        r = subprocess.run(_comando("ripristina"), capture_output=True, timeout=tempo,
+                           stdin=subprocess.DEVNULL)
+        return _json(r.stdout.decode("utf-8", "replace"))
+    except Exception:
+        return None
+
+
 def fabbrica_app(pid):
     """Fabbrica di stream per il Registratore che cattura solo l'app `pid`."""
     def fabbrica(**parametri):

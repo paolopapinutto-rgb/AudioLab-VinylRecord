@@ -39,7 +39,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.3.8"
+VERSIONE = "0.3.9"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -126,6 +126,7 @@ class Finestra(QMainWindow):
         self.timer_stato.start(250)
 
         self._recupera_all_avvio()
+        cattura.ripristina_uscita()     # Mac: uscita di prima, se una cattura col Cavo si è interrotta
         self.riempi_driver()
         self.aggiorna_bozze()
         if self.imp.get("controlla_aggiornamenti") and aggiorna.cartella_programma():
@@ -444,13 +445,20 @@ class Finestra(QMainWindow):
         self._app = {}
         self.cb_sorgente.addItem("Scheda audio (ingressi)", "scheda")
         ses = cattura.sessioni() if cattura.disponibile() else {}
-        if cattura.disponibile() and cattura.MAC and not cattura.permesso_nel_pacchetto():
-            self.cb_sorgente.addItem("Suono del Mac: scarica una volta il programma completo (.dmg)", "")
+        nativa = not (cattura.MAC and (not cattura.permesso_nel_pacchetto()
+                                       or ses.get("supportato") is False))
+        if cattura.disponibile() and cattura.MAC and ses.get("cavo"):
+            self.cb_sorgente.addItem("Suono del Mac con AudioLab Cavo", "cavo")
+        if cattura.disponibile() and cattura.MAC and not nativa and not ses.get("cavo"):
+            if ses.get("supportato") is False:
+                testo = ("Suono del Mac: installa AudioLab Cavo (Informazioni → Impostazioni); "
+                         "senza Cavo serve macOS 14.2")
+            else:
+                testo = ("Suono del Mac: scarica una volta il programma completo (.dmg) oppure "
+                         "installa AudioLab Cavo")
+            self.cb_sorgente.addItem(testo, "")
             self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
-        elif cattura.disponibile() and cattura.MAC and ses.get("supportato") is False:
-            self.cb_sorgente.addItem("Suono del Mac: serve macOS 14.2 o più recente", "")
-            self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
-        elif cattura.disponibile():
+        elif cattura.disponibile() and nativa:
             self.cb_sorgente.addItem("Suono del Mac (tutto)" if cattura.MAC
                                      else "Suono del computer (tutto)", "sistema")
             if ses.get("ok") and not ses.get("per_app"):
@@ -482,6 +490,7 @@ class Finestra(QMainWindow):
             self._cambio_sorgente()
 
     def sorgente(self):
+        """scheda, sistema, app o cavo (Mac, con AudioLab Cavo)."""
         d = self.cb_sorgente.currentData() or "scheda"
         return "app" if d.startswith("app:") else d
 
@@ -526,9 +535,12 @@ class Finestra(QMainWindow):
         self.cb_ingressi.addItem("1-2", [0, 1])
         self.cb_frequenza.addItem(_khz(rate), rate)
         self._caricamento = False
+        cavo = self.sorgente() == "cavo"
         if app is not None:
             nome_app = app.get("nome") or app.get("exe")
             fabbrica, cosa = cattura.fabbrica_app(app["pid"]), "l'audio di %s" % nome_app
+        elif cavo:
+            fabbrica, cosa = cattura.fabbrica_cavo(), "il suono del Mac con AudioLab Cavo"
         else:
             fabbrica, cosa = cattura.StreamCattura, "il suono del computer"
         try:
@@ -549,7 +561,13 @@ class Finestra(QMainWindow):
                                   "dipende dal volume delle app%s." % (
                                       "Mac" if cattura.MAC else "computer", dispositivo, _khz(rate),
                                       "" if cattura.MAC else " e di Windows"), True)
-        if cattura.MAC:
+        if cavo:
+            self._mostra_ingresso("Ingresso aperto: suono del Mac con AudioLab Cavo · %s\nFinché "
+                                  "l'ingresso resta aperto l'uscita del Mac è «%s + AudioLab Cavo» "
+                                  "(il volume si regola dalle casse o dalla scheda); cambiando "
+                                  "sorgente o chiudendo VinylRecord torna com'era." % (
+                                      _khz(rate), dispositivo), True)
+        elif cattura.MAC:
             self.lbl_ingresso.setText(self.lbl_ingresso.text() + "\nSe i livelli restano fermi "
                                       "con l'audio che suona: Impostazioni di Sistema → Privacy e "
                                       "sicurezza → Registrazione schermo e audio di sistema → "
@@ -559,7 +577,7 @@ class Finestra(QMainWindow):
     def riempi_driver(self):
         if self.reg.registra:
             return
-        if self.sorgente() in ("sistema", "app"):
+        if self.sorgente() in ("sistema", "app", "cavo"):
             self.apri_sistema()
             return
         self.reg.chiudi()
