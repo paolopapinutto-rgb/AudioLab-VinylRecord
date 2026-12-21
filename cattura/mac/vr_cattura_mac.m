@@ -168,6 +168,36 @@ static AudioObjectID dispositivo_da_uid(NSString *uid) {
 
 static BOOL cavo_installato(void) { return dispositivo_da_uid(@CAVO_UID) != kAudioObjectUnknown; }
 
+// uscita vera (casse, cuffie, scheda): né il cavo né un dispositivo aggregato
+static BOOL uscita_vera(AudioObjectID d) {
+    if (d == kAudioObjectUnknown) return NO;
+    NSString *uid = stringa(d, kAudioDevicePropertyDeviceUID);
+    if (!uid || [uid hasPrefix:@"AudioLab Cavo"] || [uid isEqualToString:@USCITA_UID]) return NO;
+    AudioObjectPropertyAddress at = indirizzo(kAudioDevicePropertyTransportType);
+    UInt32 tipo = 0, n = sizeof(tipo);
+    AudioObjectGetPropertyData(d, &at, 0, NULL, &n, &tipo);
+    if (tipo == kAudioDeviceTransportTypeAggregate) return NO;
+    AudioObjectPropertyAddress as = {kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput, 0};
+    n = 0;
+    AudioObjectGetPropertyDataSize(d, &as, 0, NULL, &n);
+    return n > 0;
+}
+
+static AudioObjectID prima_uscita_vera(void) {
+    AudioObjectPropertyAddress a = indirizzo(kAudioHardwarePropertyDevices);
+    UInt32 n = 0;
+    if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &a, 0, NULL, &n) != noErr) return 0;
+    UInt32 quanti = n / sizeof(AudioObjectID);
+    AudioObjectID *ids = calloc(quanti ? quanti : 1, sizeof(AudioObjectID));
+    AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, 0, NULL, &n, ids);
+    quanti = n / sizeof(AudioObjectID);
+    AudioObjectID r = kAudioObjectUnknown;
+    for (UInt32 i = 0; i < quanti && r == kAudioObjectUnknown; i++)
+        if (uscita_vera(ids[i])) r = ids[i];
+    free(ids);
+    return r;
+}
+
 static NSString *file_uscita_precedente(void) {
     NSString *c = [NSHomeDirectory() stringByAppendingPathComponent:
                    @"Library/Application Support/AudioLab VinylRecord"];
@@ -189,6 +219,7 @@ static int ripristina(BOOL stampa) {
     BOOL fatto = NO;
     if (agg != kAudioObjectUnknown) {
         AudioObjectID d = prima.length ? dispositivo_da_uid(prima) : kAudioObjectUnknown;
+        if (d == kAudioObjectUnknown) d = prima_uscita_vera();
         if (d != kAudioObjectUnknown && uscita_predefinita() == agg) imposta_uscita(d);
         AudioHardwareDestroyAggregateDevice(agg);
         fatto = YES;
@@ -206,6 +237,7 @@ static int cattura_cavo(void) {
     if (cavo == kAudioObjectUnknown)
         return errore(@"AudioLab Cavo non è installato (Informazioni → Impostazioni)", 0);
     AudioObjectID uscita = uscita_predefinita();
+    if (!uscita_vera(uscita)) uscita = prima_uscita_vera();   // per esempio il cavo appena installato
     NSString *uid_uscita = stringa(uscita, kAudioDevicePropertyDeviceUID);
     if (uscita == kAudioObjectUnknown || !uid_uscita || uscita == cavo)
         return errore(@"scegli prima l'uscita audio del Mac (casse o cuffie) nelle Impostazioni di "

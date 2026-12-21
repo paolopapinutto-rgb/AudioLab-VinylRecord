@@ -131,7 +131,11 @@ jobs:
           print("uscita prima:", prima["dispositivo"], "- durante:", durante["dispositivo"],
                 "- dopo:", dopo["dispositivo"])
           assert "AudioLab Cavo" in durante["dispositivo"], "l'uscita multipla non era attiva"
-          assert dopo["dispositivo"] == prima["dispositivo"], "l'uscita non è tornata com'era"
+          # prima della cattura l'uscita era il cavo appena installato: dopo deve essere
+          # un'uscita vera (qui il «Null Audio Device» della macchina di prova)
+          atteso = prima["dispositivo"] if "AudioLab Cavo" not in prima["dispositivo"] else None
+          assert "AudioLab Cavo" not in dopo["dispositivo"], "l'uscita è rimasta sul cavo"
+          assert atteso is None or dopo["dispositivo"] == atteso, "l'uscita non è tornata com'era"
           print("cattura col cavo: ok")
           PY
 
