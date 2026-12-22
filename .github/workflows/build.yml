@@ -294,7 +294,7 @@ jobs:
       # Intel: Python 3.11 e Qt 6.4.3, le ultime versioni che funzionano ancora su
       # macOS 10.14 / 10.15 Catalina (Qt 6.5 e successivi richiedono macOS 11).
       matrix:
-        include: ${{ fromJSON(((github.event_name == 'workflow_dispatch' && inputs.mac) || contains(github.event.head_commit.message, '[apple silicon]')) && '[{"os":"macos-15-intel","label":"Intel","python":"3.11","plat":"macosx_10_15_x86_64","qt":"PySide6==6.4.3","minimo":"10.15"},{"os":"macos-15","label":"AppleSilicon","python":"3.12","plat":"macosx_12_0_arm64","qt":"","minimo":"13.0"}]' || '[{"os":"macos-15-intel","label":"Intel","python":"3.11","plat":"macosx_10_15_x86_64","qt":"PySide6==6.4.3","minimo":"10.15"}]') }}
+        include: ${{ fromJSON(((github.event_name == 'workflow_dispatch' && inputs.mac) || contains(github.event.head_commit.message, '[apple silicon]')) && '[{"os":"macos-15-intel","label":"Intel","python":"3.11","plat":"macosx_10_15_x86_64","qt":"PySide6==6.4.3","minimo":"10.15"},{"os":"macos-14","label":"AppleSilicon","python":"3.12","plat":"macosx_12_0_arm64","qt":"","minimo":"13.0"}]' || '[{"os":"macos-15-intel","label":"Intel","python":"3.11","plat":"macosx_10_15_x86_64","qt":"PySide6==6.4.3","minimo":"10.15"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
