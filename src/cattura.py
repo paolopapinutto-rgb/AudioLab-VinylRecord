@@ -25,19 +25,78 @@ _SENZA_FINESTRA = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WIN
 MAC = sys.platform == "darwin"
 
 
+_SCELTO = None        # programma di cattura che parte davvero (Mac: il primo che risponde)
+_PROBLEMA = None      # Mac: "manca" o "bloccato" se nessuno parte
+
+
+def _candidati():
+    """Cartella app (aggiornabile) e, sul Mac, la copia dentro VinylRecord.app: serve
+    quando la cartella app manca, è bloccata da macOS o l'app gira dal .dmg."""
+    c = [os.path.join(os.path.dirname(os.path.abspath(__file__)), NOME_EXE)]
+    if MAC and getattr(sys, "frozen", False):
+        c.append(os.path.join(os.path.dirname(os.path.abspath(sys.executable)), NOME_EXE))
+    return c
+
+
+def _sblocca(cartella):
+    """Mac: toglie il «blocco dei file scaricati» (quarantena) dai file di VinylRecord.
+    Sono file dell'utente: non serve la password. Su una cartella di sola lettura
+    (app avviata dal .dmg) non riesce, e va bene così."""
+    try:
+        subprocess.run(["/usr/bin/xattr", "-dr", "com.apple.quarantine", cartella],
+                       capture_output=True, timeout=20, stdin=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
+def _parte(p):
+    try:
+        if not os.access(p, os.X_OK):          # gli zip degli aggiornamenti perdono il permesso
+            os.chmod(p, 0o755)
+        r = subprocess.run([p, "--versione"], capture_output=True, timeout=15,
+                           stdin=subprocess.DEVNULL)
+        return r.returncode == 0 and b"vr_cattura" in r.stdout
+    except Exception:
+        return False
+
+
 def percorso():
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), NOME_EXE)
+    global _SCELTO, _PROBLEMA
+    if _SCELTO:
+        return _SCELTO
+    candidati = [p for p in _candidati() if os.path.isfile(p)]
+    if not candidati:
+        _PROBLEMA = "manca"
+        return _candidati()[0]
+    if not MAC:
+        _SCELTO = candidati[0]
+        return _SCELTO
+    _sblocca(os.path.dirname(candidati[0]))
+    for p in candidati:
+        if _parte(p):
+            _SCELTO, _PROBLEMA = p, None
+            return p
+    _PROBLEMA = "bloccato"
+    return candidati[0]
+
+
+def problema():
+    """Mac: None se il programma di cattura parte, altrimenti "manca" o "bloccato"."""
+    percorso()
+    return _PROBLEMA
+
+
+def traslocata():
+    """Mac: macOS fa girare l'app da una posizione temporanea (avviata dal .dmg o
+    lasciata dove è stata scaricata, senza spostarla)."""
+    return MAC and "/AppTranslocation/" in os.path.abspath(sys.executable)
 
 
 def disponibile():
-    if sys.platform not in ("win32", "darwin") or not os.path.isfile(percorso()):
+    if sys.platform not in ("win32", "darwin"):
         return False
-    if MAC and not os.access(percorso(), os.X_OK):
-        try:                         # gli zip degli aggiornamenti perdono il permesso di esecuzione
-            os.chmod(percorso(), 0o755)
-        except OSError:
-            return False
-    return True
+    p = percorso()
+    return os.path.isfile(p) and (not MAC or _SCELTO is not None)
 
 
 def permesso_nel_pacchetto():
@@ -128,8 +187,16 @@ NOME_CAVO = "AudioLabCavo.driver"
 
 
 def zip_cavo():
-    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), NOME_CAVO + ".zip")
-    return p if os.path.isfile(p) else None
+    """Il driver zippato: nella cartella app o, se manca, dentro VinylRecord.app."""
+    posti = [os.path.dirname(os.path.abspath(__file__))]
+    if getattr(sys, "frozen", False):
+        posti.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(sys.executable))),
+                                  "Resources"))
+    for c in posti:
+        p = os.path.join(c, NOME_CAVO + ".zip")
+        if os.path.isfile(p):
+            return p
+    return None
 
 
 def cavo_installato():

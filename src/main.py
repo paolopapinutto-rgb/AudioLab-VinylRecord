@@ -39,7 +39,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.4.2"
+VERSIONE = "0.4.3"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -1329,7 +1329,8 @@ def verifica(file_risultato):
             raise RuntimeError("PortAudio senza ASIO")
         if sys.platform in ("win32", "darwin"):
             if not cattura.disponibile():
-                raise RuntimeError("manca %s nella cartella app" % cattura.NOME_EXE)
+                raise RuntimeError("%s non parte (%s)" % (cattura.NOME_EXE, cattura.problema()))
+            righe.append("vr_cattura: %s" % cattura.percorso())
             righe.append("vr_cattura sessioni: %s" % cattura.sessioni())
             inf = cattura.info()
             righe.append("vr_cattura info: %s" % inf)

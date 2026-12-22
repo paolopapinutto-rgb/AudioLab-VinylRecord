@@ -355,6 +355,16 @@ jobs:
           name: AudioLabCavo
           path: cattura_mac_bin
 
+      # programma di cattura e cavo anche dentro l'app: funzionano anche se la cartella
+      # app manca o è bloccata da macOS, o se l'app gira direttamente dal .dmg
+      - name: Cattura e cavo anche dentro l'app
+        run: |
+          cp cattura_mac_bin/vr_cattura_mac dist/VinylRecord.app/Contents/MacOS/
+          chmod +x dist/VinylRecord.app/Contents/MacOS/vr_cattura_mac
+          cp cattura_mac_bin/AudioLabCavo.driver.zip dist/VinylRecord.app/Contents/Resources/
+          codesign --force --deep --sign - dist/VinylRecord.app
+          codesign --verify --deep --strict dist/VinylRecord.app && echo "firma ok"
+
       - name: Cartella del programma
         run: |
           mkdir -p pacchetto/VinylRecord/app
@@ -384,6 +394,25 @@ jobs:
           $EXE --prova-finestra finestra.txt Finestra_Mac.png
           cat finestra.txt
           grep -qx ok finestra.txt || { echo "La finestra non si apre"; exit 1; }
+
+      # come su un Mac che ha scaricato il .dmg: file in quarantena, e cartella app senza
+      # programma di cattura (deve bastare la copia dentro l'app)
+      - name: Prova con i file bloccati e senza cartella app
+        run: |
+          rm -rf prova_q && ditto pacchetto/VinylRecord prova_q
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" prova_q/app/vr_cattura_mac
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" prova_q/app/AudioLabCavo.driver.zip
+          prova_q/VinylRecord.app/Contents/MacOS/VinylRecord --verifica "$RUNNER_TEMP/q1.txt" || true
+          cat "$RUNNER_TEMP/q1.txt"
+          grep -q "^ok$" "$RUNNER_TEMP/q1.txt" || { echo "con la quarantena la verifica non passa"; exit 1; }
+          if xattr -p com.apple.quarantine prova_q/app/vr_cattura_mac 2>/dev/null; then
+            echo "la quarantena non è stata tolta"; exit 1; fi
+          rm -f prova_q/app/vr_cattura_mac
+          prova_q/VinylRecord.app/Contents/MacOS/VinylRecord --verifica "$RUNNER_TEMP/q2.txt" || true
+          cat "$RUNNER_TEMP/q2.txt"
+          grep -q "^ok$" "$RUNNER_TEMP/q2.txt" || { echo "senza la cattura nella cartella app non va"; exit 1; }
+          grep -q "Contents/MacOS/vr_cattura_mac" "$RUNNER_TEMP/q2.txt" || { echo "non usa la copia dentro l'app"; exit 1; }
+          echo "file bloccati e cartella app senza cattura: ok"
 
       - name: Prova di Installa… e Togli… (AudioLab Cavo)
         run: |
