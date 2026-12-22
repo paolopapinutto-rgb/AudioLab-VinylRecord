@@ -445,47 +445,84 @@ class Finestra(QMainWindow):
         self._app = {}
         self.cb_sorgente.addItem("Scheda audio (ingressi)", "scheda")
         ses = cattura.sessioni() if cattura.disponibile() else {}
-        nativa = not (cattura.MAC and (not cattura.permesso_nel_pacchetto()
-                                       or ses.get("supportato") is False))
-        if cattura.disponibile() and cattura.MAC and ses.get("cavo"):
-            self.cb_sorgente.addItem("Suono del Mac con AudioLab Cavo", "cavo")
-
-        if cattura.disponibile() and cattura.MAC and not nativa and not ses.get("cavo"):
-            if ses.get("supportato") is False:
-                testo = ("Suono del Mac: installa AudioLab Cavo (Informazioni → Impostazioni); "
-                         "senza Cavo serve macOS 14.2")
-            else:
-                testo = ("Suono del Mac: scarica una volta il programma completo (.dmg) oppure "
-                         "installa AudioLab Cavo")
-            self.cb_sorgente.addItem(testo, "")
-            self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
-        elif cattura.disponibile() and nativa:
-            self.cb_sorgente.addItem("Suono del Mac (tutto)" if cattura.MAC
-                                     else "Suono del computer (tutto)", "sistema")
-            if ses.get("ok") and not ses.get("per_app"):
-                self.cb_sorgente.addItem("Singole app: servono Windows 11", "")
-                self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
-            elif ses.get("ok"):
-                for a in ses["app"]:
-                    chiave = "app:%s" % str(a.get("exe", "")).lower()
-                    if chiave in self._app:
-                        continue
-                    self._app[chiave] = a
-                    testo = "App: %s" % (a.get("nome") or a.get("exe"))
-                    if not a.get("attiva"):
-                        testo += " (ferma)"
-                    self.cb_sorgente.addItem(testo, chiave)
-                if not ses["app"]:
-                    self.cb_sorgente.addItem("Nessuna app sta suonando: avviala e premi ↻", "")
-                    self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
-        if cattura.disponibile() and cattura.MAC and nativa and not ses.get("cavo"):
-            # il cavo non c'è: in fondo la voce si vede lo stesso, grigia, con dove installarlo
-            self.cb_sorgente.addItem("Suono del Mac con AudioLab Cavo: installalo da Informazioni → "
-                                     "Impostazioni", "")
-            self.cb_sorgente.model().item(self.cb_sorgente.count() - 1).setEnabled(False)
+        if cattura.MAC:
+            self._sorgenti_mac(ses)
+        elif cattura.disponibile():
+            self.cb_sorgente.addItem("Suono del computer (tutto)", "sistema")
+            self._aggiungi_app(ses)
         k = self.cb_sorgente.findData(voluta)
         self.cb_sorgente.setCurrentIndex(max(0, k))
         self.cb_sorgente.blockSignals(False)
+
+    def _voce_grigia(self, testo):
+        self.cb_sorgente.addItem(testo, "")
+        voce = self.cb_sorgente.model().item(self.cb_sorgente.count() - 1)
+        voce.setEnabled(False)
+        voce.setToolTip(testo)
+
+    def _aggiungi_app(self, ses):
+        if ses.get("ok") and not ses.get("per_app"):
+            self._voce_grigia("Singole app: servono Windows 11")
+        elif ses.get("ok"):
+            for a in ses["app"]:
+                chiave = "app:%s" % str(a.get("exe", "")).lower()
+                if chiave in self._app:
+                    continue
+                self._app[chiave] = a
+                testo = "App: %s" % (a.get("nome") or a.get("exe"))
+                if not a.get("attiva"):
+                    testo += " (ferma)"
+                self.cb_sorgente.addItem(testo, chiave)
+            if not ses["app"]:
+                self._voce_grigia("Nessuna app sta suonando: avviala e premi ↻")
+
+    @staticmethod
+    def _motivo_mac(ses):
+        """Perché «Suono del Mac» non si può usare (None se si può), detto in modo che
+        si sappia cosa fare."""
+        if not cattura.disponibile():
+            if cattura.problema() == "bloccato" and cattura.traslocata():
+                return ("macOS blocca la cattura perché VinylRecord è avviato dal .dmg o dalla "
+                        "cartella Download: sposta la cartella VinylRecord in Applicazioni e riaprila")
+            if cattura.problema() == "bloccato":
+                return ("macOS blocca il programma di cattura: nel Terminale scrivi «xattr -dr "
+                        "com.apple.quarantine » (con lo spazio), trascina la cartella VinylRecord, "
+                        "premi Invio e riapri VinylRecord")
+            return "manca il programma di cattura: scarica di nuovo il .dmg e sostituisci la cartella"
+        if not cattura.permesso_nel_pacchetto():
+            return "scarica una volta il .dmg della versione nuova (il permesso sta dentro l'app)"
+        if ses.get("supportato") is False:
+            return ("serve macOS 14.2 o più recente; in alternativa installa AudioLab Cavo "
+                    "(Informazioni → Impostazioni)")
+        if not ses.get("ok"):
+            return "il programma di cattura non risponde (%s): premi ↻ per riprovare" % (
+                ses.get("errore") or "nessuna risposta")
+        return None
+
+    def _sorgenti_mac(self, ses):
+        motivo = self._motivo_mac(ses)
+        if motivo:
+            self._voce_grigia("Suono del Mac: " + motivo)
+        else:
+            self.cb_sorgente.addItem("Suono del Mac (tutto)", "sistema")
+            self._aggiungi_app(ses)
+        if cattura.disponibile() and ses.get("cavo"):
+            self.cb_sorgente.addItem("Suono del Mac con AudioLab Cavo", "cavo")
+        elif cattura.disponibile():
+            self._voce_grigia("Suono del Mac con AudioLab Cavo: installalo da Informazioni → "
+                              "Impostazioni")
+
+    def _avviso_microfono(self):
+        """Mac: senza il permesso del microfono macOS dà a VinylRecord solo silenzio dagli
+        ingressi (scheda audio e AudioLab Cavo). Lo si dice subito."""
+        if not (cattura.MAC and cattura.disponibile()):
+            return
+        if cattura.microfono() in ("negato", "limitato"):
+            self._mostra_ingresso(
+                self.lbl_ingresso.text() + "\nAttenzione: macOS non permette a VinylRecord di usare "
+                "gli ingressi audio, quindi si registra solo silenzio. Impostazioni di Sistema → "
+                "Privacy e sicurezza → Microfono → attiva VinylRecord, poi riapri il programma.",
+                False)
 
     def aggiorna_sorgenti(self):
         if self.reg.registra:
@@ -602,6 +639,7 @@ class Finestra(QMainWindow):
                                   "(il volume si regola dalle casse o dalla scheda); cambiando "
                                   "sorgente o chiudendo VinylRecord torna com'era." % (
                                       _khz(rate), dispositivo), True)
+            self._avviso_microfono()
         elif cattura.MAC:
             self.lbl_ingresso.setText(self.lbl_ingresso.text() + "\nSe i livelli restano fermi "
                                       "con l'audio che suona: Impostazioni di Sistema → Privacy e "
@@ -768,6 +806,7 @@ class Finestra(QMainWindow):
         self._mostra_ingresso("Ingresso aperto: %s · ingressi %s · %s" % (
             self.cb_driver.currentText().replace(" (consigliato)", ""),
             self.cb_ingressi.currentText(), _khz(f)), True)
+        self._avviso_microfono()
 
     def _mostra_ingresso(self, testo, ok):
         self.lbl_ingresso.setObjectName("ok" if ok else "errore")

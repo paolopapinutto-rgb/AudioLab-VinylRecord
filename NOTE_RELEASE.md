@@ -1,4 +1,4 @@
-# AudioLab - VinylRecord 0.4.2
+# AudioLab - VinylRecord 0.4.3
 
 Registrazione dei dischi in vinile e del suono del computer o di una singola app (Windows e Mac), stabile e senza "progetti" da salvare: l'audio viene scritto sul disco mentre registri. Fa parte di AudioLab insieme ad AudioOptimizer, che si occupa del restauro e del suono.
 
@@ -31,6 +31,13 @@ Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M
 - **Esporta:** master in 24 bit o 32 bit float alla frequenza della registrazione (copia identica al bit se il formato è lo stesso), **copia CD 16 bit / 44,1 kHz** con ricampionamento di alta qualità (piatto fino a circa 20 kHz, oltre 100 dB di attenuazione sopra 22,05 kHz) e dither TPDF, e **MP3 320 kbps**. Master e copia CD in **WAV, FLAC o AIFF**. Con **Bilancia i canali** il canale più forte viene abbassato nei file esportati, misurando la differenza con un clic.
 
 Le registrazioni vanno in `Documenti/AudioLab VinylRecord` (si può cambiare dal programma).
+
+## Novità della 0.4.3 (Mac)
+
+- «Suono del Mac» funziona anche se macOS blocca i file scaricati o se VinylRecord è avviato direttamente dal `.dmg`: il programma di cattura ora sta anche dentro l'app, e all'avvio VinylRecord toglie da solo il blocco dai suoi file.
+- Se «Suono del Mac» non si può usare, nel menu Sorgente c'è scritto il motivo e cosa fare: macOS più vecchio della 14.2, app da sbloccare o da spostare in Applicazioni, `.dmg` da riscaricare, programma di cattura che non risponde.
+- Se al primo avvio è stato negato il permesso del **Microfono**, VinylRecord lo dice in rosso aprendo la scheda audio o AudioLab Cavo (senza quel permesso macOS dà solo silenzio) e spiega dove riattivarlo.
+- Su Windows non cambia niente.
 
 ## Novità dalla 0.3.7 alla 0.4.2 (Mac)
 

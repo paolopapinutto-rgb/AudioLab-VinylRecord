@@ -16,6 +16,8 @@
 //   vr_cattura_mac uscita       uscita attuale: {"ok":true,"uid":"…","nome":"…","vera":true}
 //   vr_cattura_mac imposta_uscita UID   (dopo l'installazione del Cavo macOS lo sceglie da solo)
 //   vr_cattura_mac uscite       uscite vere: {"ok":true,"attuale":"UID","uscite":[{"uid","nome"}]}
+//   vr_cattura_mac microfono    permesso «Microfono» di VinylRecord: concesso, negato, limitato,
+//                               da_chiedere (senza, gli ingressi danno solo silenzio)
 // Durante la cattura: audio su stdout (float32, 2 canali alternati), messaggi
 // su stderr (righe JSON, la prima dice rate e dispositivo). Si ferma quando
 // stdin si chiude.
@@ -23,11 +25,12 @@
 // Compilazione (universale, gira anche su macOS 10.15 dove risponde che serve
 // macOS 14.2):
 //   clang -fobjc-arc -O2 -mmacosx-version-min=10.15 -arch x86_64 -arch arm64 \
-//     -framework Foundation -framework AppKit -framework CoreAudio \
+//     -framework Foundation -framework AppKit -framework CoreAudio -framework AVFoundation \
 //     -o vr_cattura_mac vr_cattura_mac.m
 
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
+#import <AVFoundation/AVFoundation.h>
 #import <CoreAudio/CoreAudio.h>
 #if __has_include(<CoreAudio/AudioHardwareTapping.h>)
 #import <CoreAudio/AudioHardwareTapping.h>
@@ -535,6 +538,19 @@ int main(int argc, const char **argv) {
             scrivi_riga(stdout, [NSString stringWithFormat:@"{\"ok\":true,\"uid\":%@,\"nome\":%@,\"vera\":%@}",
                 json(stringa(d, kAudioDevicePropertyDeviceUID)), json(stringa(d, kAudioObjectPropertyName)),
                 uscita_vera(d) ? @"true" : @"false"]);
+            return 0;
+        }
+        if ([cmd isEqualToString:@"microfono"]) {
+            NSString *st = @"sconosciuto";
+            if (@available(macOS 10.14, *)) {
+                switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]) {
+                    case AVAuthorizationStatusAuthorized: st = @"concesso"; break;
+                    case AVAuthorizationStatusDenied: st = @"negato"; break;
+                    case AVAuthorizationStatusRestricted: st = @"limitato"; break;
+                    case AVAuthorizationStatusNotDetermined: st = @"da_chiedere"; break;
+                }
+            }
+            scrivi_riga(stdout, [NSString stringWithFormat:@"{\"ok\":true,\"stato\":%@}", json(st)]);
             return 0;
         }
         if ([cmd isEqualToString:@"uscite"]) {

@@ -244,6 +244,19 @@ def _uscita():
         return {}
 
 
+def microfono(tempo=8):
+    """Mac: permesso di usare gli ingressi audio («Microfono» in Privacy e sicurezza):
+    concesso, negato, limitato, da_chiedere; None se non si sa."""
+    if not (MAC and disponibile()):
+        return None
+    try:
+        r = subprocess.run(_comando("microfono"), capture_output=True, timeout=tempo,
+                           stdin=subprocess.DEVNULL)
+        return (_json(r.stdout.decode("utf-8", "replace")) or {}).get("stato")
+    except Exception:
+        return None
+
+
 def uscite(tempo=8):
     """Mac: uscite audio vere (casse, cuffie, schede) e quella attuale.
     dict con ok, attuale (UID) e uscite: lista di dict uid, nome."""

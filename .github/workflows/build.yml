@@ -59,7 +59,7 @@ jobs:
       - name: Compila vr_cattura_mac (universale)
         run: |
           clang -fobjc-arc -O2 -Wall -mmacosx-version-min=10.15 -arch x86_64 -arch arm64 \
-            -framework Foundation -framework AppKit -framework CoreAudio \
+            -framework Foundation -framework AppKit -framework CoreAudio -framework AVFoundation \
             -o vr_cattura_mac cattura/mac/vr_cattura_mac.m
           codesign --force --sign - vr_cattura_mac
           lipo -info vr_cattura_mac
@@ -69,6 +69,7 @@ jobs:
           ./vr_cattura_mac info || true
           ./vr_cattura_mac sessioni || true
           ./vr_cattura_mac uscite
+          ./vr_cattura_mac microfono
 
       # AudioLab Cavo: cavo audio virtuale (driver HAL), dal codice di BlackHole
       # (GPL-3.0) con nome e identificativi propri; per i Mac senza cattura nativa

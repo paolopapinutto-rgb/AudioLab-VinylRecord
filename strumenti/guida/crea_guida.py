@@ -457,8 +457,14 @@ def contenuto():
                                      "circolare accanto a Sorgente."],
         ["Mancano le app nel menu", "Serve Windows 11; su Windows 10 c'è solo «Suono del computer». Sul "
                                     "Mac serve macOS 14.2: sui Mac più vecchi usa AudioLab Cavo."],
+        ["Mac: «Suono del Mac» grigio nel menu", "Accanto c'è scritto il motivo e cosa fare (macOS troppo "
+                                                 "vecchio, app scaricata da sbloccare o da spostare in "
+                                                 "Applicazioni, .dmg da riscaricare)."],
         ["Mac: livelli fermi con «Suono del Mac»", "Permesso «Registrazione schermo e audio di sistema» "
                                                    "(capitolo 7)."],
+        ["Mac: livelli fermi con la scheda o il Cavo", "Permesso «Microfono»: Impostazioni di Sistema → "
+                                                       "Privacy e sicurezza → Microfono → VinylRecord. "
+                                                       "Se è spento il programma lo scrive in rosso."],
         ["Mac: AudioLab Cavo non compare", "Riavvia il Mac; guarda in Privacy e sicurezza se chiede di "
                                            "consentirlo; reinstallalo dalle Impostazioni."],
         ["Mac: dopo il cavo l'audio esce dal posto sbagliato", "Impostazioni di Sistema → Suono → Uscita: "

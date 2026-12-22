@@ -390,3 +390,42 @@ def test_mac_scegli_uscita(tmp_path, monkeypatch):
     assert scelte == ["presonus"]
     assert f.cb_scheda.currentText() == "Studio 26" and f.btn_rec.isEnabled()
     f.close()
+
+
+def test_mac_motivi(tmp_path, monkeypatch):
+    """Mac: ogni motivo per cui «Suono del Mac» non va è scritto nel menu."""
+    import cattura
+    import main
+    monkeypatch.setattr(cattura, "MAC", True)
+    casi = [
+        (dict(disp=False, prob="manca"), {}, "scarica di nuovo il .dmg"),
+        (dict(disp=False, prob="bloccato", trasl=True), {}, "sposta la cartella VinylRecord in Applicazioni"),
+        (dict(disp=False, prob="bloccato"), {}, "xattr -dr com.apple.quarantine"),
+        (dict(permesso=False), {"ok": True}, "scarica una volta il .dmg"),
+        (dict(), {"ok": False, "supportato": False}, "serve macOS 14.2"),
+        (dict(), {"ok": False, "errore": "boh"}, "non risponde (boh)"),
+        (dict(), {"ok": True, "per_app": True, "app": []}, None),
+    ]
+    for stato, ses, atteso in casi:
+        monkeypatch.setattr(cattura, "disponibile", lambda s=stato: s.get("disp", True))
+        monkeypatch.setattr(cattura, "problema", lambda s=stato: s.get("prob"))
+        monkeypatch.setattr(cattura, "traslocata", lambda s=stato: s.get("trasl", False))
+        monkeypatch.setattr(cattura, "permesso_nel_pacchetto", lambda s=stato: s.get("permesso", True))
+        motivo = main.Finestra._motivo_mac(ses)
+        assert (motivo is None) if atteso is None else (atteso in motivo), (stato, motivo)
+
+
+def test_mac_avviso_microfono(tmp_path, monkeypatch):
+    import cattura
+    app, f = _finestra(tmp_path, monkeypatch)
+    monkeypatch.setattr(cattura, "MAC", True)
+    monkeypatch.setattr(cattura, "disponibile", lambda: True)
+    monkeypatch.setattr(cattura, "microfono", lambda: "concesso")
+    f._mostra_ingresso("Ingresso aperto: prova", True)
+    f._avviso_microfono()
+    assert "Microfono" not in f.lbl_ingresso.text()
+    monkeypatch.setattr(cattura, "microfono", lambda: "negato")
+    f._avviso_microfono()
+    assert "Privacy e sicurezza → Microfono" in f.lbl_ingresso.text()
+    assert f.lbl_ingresso.objectName() == "errore"
+    f.close()
