@@ -39,7 +39,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.4.3"
+VERSIONE = "0.4.4"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -551,8 +551,9 @@ class Finestra(QMainWindow):
         if not scheda:
             self.chk_esclusivo.setVisible(False)
         if not scheda and cattura.MAC and not self.reg.registra:
-            # Mac, suono del Mac o app: la Scheda è l'uscita del Mac (dove si sente)
+            # Mac, suono del Mac o app: Scheda e Frequenza sono quelle dell'uscita del Mac
             self.cb_scheda.setEnabled(self.cb_scheda.count() > 1)
+            self.cb_frequenza.setEnabled(self.cb_frequenza.count() > 1)
 
     def _cambia_uscita_mac(self):
         """Mac: scelta un'altra uscita nel menu Scheda. Si cambia l'uscita del Mac e si
@@ -564,6 +565,19 @@ class Finestra(QMainWindow):
         self.reg.chiudi()               # col Cavo rimette l'uscita di prima e toglie quella multipla
         cattura.imposta_uscita(uid)
         self.apri_sistema()
+
+    def _cambia_frequenza_mac(self):
+        """Mac: scelta un'altra frequenza: si cambia quella dell'uscita e si riapre la cattura."""
+        uid = (self.cb_scheda.currentData() or {}).get("uid")
+        hz = self.cb_frequenza.currentData()
+        if not uid or not hz:
+            return
+        self.reg.chiudi()
+        ottenuta = cattura.imposta_frequenza(uid, hz)
+        self.apri_sistema()
+        if ottenuta != hz:
+            self._mostra_ingresso(self.lbl_ingresso.text() + "\nL'uscita non ha accettato %s." %
+                                  _khz(hz), False)
 
     def apri_sistema(self):
         """Sorgenti «Suono del computer» e «App»: apre la cattura dell'uscita predefinita
@@ -604,7 +618,20 @@ class Finestra(QMainWindow):
             self.cb_scheda.addItem(dispositivo, {"indice": None, "nome": dispositivo,
                                                  "ingressi": 2, "frequenza": rate})
         self.cb_ingressi.addItem("1-2", [0, 1])
-        self.cb_frequenza.addItem(_khz(rate), rate)
+        uid = (self.cb_scheda.currentData() or {}).get("uid") if cattura.MAC else None
+        possibili = [int(x) for x in cattura.frequenze(uid).get("frequenze", [])] if uid else []
+        if rate not in possibili:
+            possibili = sorted(set(possibili + [rate]))
+        for hz in possibili:
+            self.cb_frequenza.addItem(_khz(hz), hz)
+        self.cb_frequenza.setCurrentIndex(max(0, self.cb_frequenza.findData(rate)))
+        if cattura.MAC:
+            self.cb_frequenza.setToolTip("Frequenza dell'uscita del Mac: cambiandola qui si cambia "
+                                         "anche l'uscita. Più alta della sorgente non aggiunge "
+                                         "qualità (Spotify e YouTube sono a 44,1 o 48 kHz).")
+        else:
+            self.cb_frequenza.setToolTip("La frequenza la decide Windows: Impostazioni → Sistema → "
+                                         "Audio → dispositivo di uscita → Proprietà → Formato.")
         self._caricamento = False
         self._abilita_scelte_scheda()
         cavo = self.sorgente() == "cavo"
@@ -708,6 +735,7 @@ class Finestra(QMainWindow):
         self.reg.chiudi()
         self._caricamento = True
         self.cb_frequenza.clear()
+        self.cb_frequenza.setToolTip("")
         d, s, canali = self._scelte()
         possibili = []
         if d and s and canali:
@@ -750,9 +778,12 @@ class Finestra(QMainWindow):
                 self.cb_ingressi.currentData())
 
     def _cambio(self, cosa):
-        if (cosa == "scheda" and cattura.MAC and self.sorgente() != "scheda"
+        if (cosa in ("scheda", "frequenza") and cattura.MAC and self.sorgente() != "scheda"
                 and not self._caricamento and not self.reg.registra):
-            self._cambia_uscita_mac()
+            if cosa == "scheda":
+                self._cambia_uscita_mac()
+            else:
+                self._cambia_frequenza_mac()
             return
         if self._caricamento or self.reg.registra or self.sorgente() != "scheda":
             return

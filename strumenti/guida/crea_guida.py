@@ -371,6 +371,10 @@ def contenuto():
         "com'era (anche dopo una chiusura improvvisa, al successivo avvio).",
         "Con il cavo attivo i tasti del volume del Mac non agiscono: regola il volume dalle casse, dalla "
         "scheda o dall'app.",
+        "<b>Scheda e Frequenza</b> con il suono del Mac o un'app: la Scheda è l'uscita del Mac (dove "
+        "senti) e la Frequenza è quella dell'uscita; cambiandole in VinylRecord cambiano anche nel Mac. "
+        "Una frequenza più alta della sorgente non aggiunge qualità: Spotify e YouTube sono a 44,1 o "
+        "48 kHz.",
     ))
     s.append(nota("AudioLab Cavo è fatto dal codice di <b>BlackHole</b> di Existential Audio (GPL-3.0), "
                   "con nome e identificativi propri: non è BlackHole e può stare installato insieme a lui. "

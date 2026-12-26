@@ -376,6 +376,17 @@ def test_mac_scegli_uscita(tmp_path, monkeypatch):
         stato["attuale"] = uid
         return True
     monkeypatch.setattr(cattura, "imposta_uscita", imposta)
+    freq = {"mini": 44100, "presonus": 48000}
+    monkeypatch.setattr(cattura, "frequenze", lambda uid: {
+        "ok": True, "attuale": freq[uid], "frequenze": [44100, 48000, 96000]})
+
+    def imposta_f(uid, hz):
+        freq[uid] = hz
+        scelte.append((uid, hz))
+        return hz
+    monkeypatch.setattr(cattura, "imposta_frequenza", imposta_f)
+    monkeypatch.setattr(cattura, "info", lambda tempo=8: {
+        "ok": True, "rate": freq[stato["attuale"]], "dispositivo": stato["attuale"]})
     app, f = _finestra(tmp_path, monkeypatch)
     f.cb_sorgente.setCurrentIndex(f.cb_sorgente.findData("sistema"))
     assert f.btn_rec.isEnabled(), f.lbl_ingresso.text()
@@ -385,10 +396,17 @@ def test_mac_scegli_uscita(tmp_path, monkeypatch):
                                   "Impostazioni")
     assert voce > 0 and not f.cb_sorgente.model().item(voce).isEnabled()
     assert f.cb_scheda.isEnabled() and f.cb_scheda.currentText() == "Altoparlanti Mac mini"
-    assert not f.cb_driver.isEnabled() and not f.cb_frequenza.isEnabled()
+    assert not f.cb_driver.isEnabled()
+    assert f.cb_frequenza.isEnabled() and f.cb_frequenza.count() == 3
+    assert f.cb_frequenza.currentData() == 44100
     f.cb_scheda.setCurrentIndex(1)
     assert scelte == ["presonus"]
     assert f.cb_scheda.currentText() == "Studio 26" and f.btn_rec.isEnabled()
+    assert f.cb_frequenza.currentData() == 48000
+    f.cb_frequenza.setCurrentIndex(f.cb_frequenza.findData(96000))
+    assert scelte[-1] == ("presonus", 96000)
+    assert f.cb_frequenza.currentData() == 96000 and f.btn_rec.isEnabled()
+    assert "96" in f.lbl_ingresso.text()
     f.close()
 
 

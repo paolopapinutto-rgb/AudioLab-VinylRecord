@@ -270,6 +270,29 @@ def uscite(tempo=8):
     return d
 
 
+def frequenze(uid, tempo=8):
+    """Mac: frequenze che l'uscita accetta e quella attuale (dict ok, attuale, frequenze)."""
+    try:
+        r = subprocess.run(_comando("frequenze", uid), capture_output=True, timeout=tempo,
+                           stdin=subprocess.DEVNULL)
+        d = _json(r.stdout.decode("utf-8", "replace")) or {}
+    except Exception as e:
+        d = {"ok": False, "errore": str(e)}
+    d.setdefault("frequenze", [])
+    return d
+
+
+def imposta_frequenza(uid, hz, tempo=8):
+    """Mac: cambia la frequenza dell'uscita. Restituisce quella ottenuta (o None)."""
+    try:
+        r = subprocess.run(_comando("imposta_frequenza", uid, str(int(hz))), capture_output=True,
+                           timeout=tempo, stdin=subprocess.DEVNULL)
+        d = _json(r.stdout.decode("utf-8", "replace")) or {}
+        return d.get("attuale") if d.get("ok") else None
+    except Exception:
+        return None
+
+
 def imposta_uscita(uid, tempo=8):
     """Mac: cambia l'uscita audio del Mac."""
     try:

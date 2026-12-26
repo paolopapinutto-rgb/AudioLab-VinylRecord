@@ -16,6 +16,8 @@
 //   vr_cattura_mac uscita       uscita attuale: {"ok":true,"uid":"…","nome":"…","vera":true}
 //   vr_cattura_mac imposta_uscita UID   (dopo l'installazione del Cavo macOS lo sceglie da solo)
 //   vr_cattura_mac uscite       uscite vere: {"ok":true,"attuale":"UID","uscite":[{"uid","nome"}]}
+//   vr_cattura_mac frequenze UID           frequenze dell'uscita: {"ok":true,"attuale":48000,"frequenze":[…]}
+//   vr_cattura_mac imposta_frequenza UID HZ   cambia la frequenza dell'uscita
 //   vr_cattura_mac microfono    permesso «Microfono» di VinylRecord: concesso, negato, limitato,
 //                               da_chiedere (senza, gli ingressi danno solo silenzio)
 // Durante la cattura: audio su stdout (float32, 2 canali alternati), messaggi
@@ -538,6 +540,43 @@ int main(int argc, const char **argv) {
             scrivi_riga(stdout, [NSString stringWithFormat:@"{\"ok\":true,\"uid\":%@,\"nome\":%@,\"vera\":%@}",
                 json(stringa(d, kAudioDevicePropertyDeviceUID)), json(stringa(d, kAudioObjectPropertyName)),
                 uscita_vera(d) ? @"true" : @"false"]);
+            return 0;
+        }
+        if ([cmd isEqualToString:@"frequenze"] && argc > 2) {
+            AudioObjectID d = dispositivo_da_uid([NSString stringWithUTF8String:argv[2]]);
+            if (d == kAudioObjectUnknown) return errore(@"uscita non trovata", 0);
+            AudioObjectPropertyAddress a = indirizzo(kAudioDevicePropertyAvailableNominalSampleRates);
+            UInt32 n = 0;
+            AudioObjectGetPropertyDataSize(d, &a, 0, NULL, &n);
+            UInt32 quanti = n / sizeof(AudioValueRange);
+            AudioValueRange *r = calloc(quanti ? quanti : 1, sizeof(AudioValueRange));
+            AudioObjectGetPropertyData(d, &a, 0, NULL, &n, r);
+            quanti = n / sizeof(AudioValueRange);
+            static const double standard[] = {44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000};
+            NSMutableArray *voci = [NSMutableArray array];
+            for (int k = 0; k < 8; k++) {
+                for (UInt32 i = 0; i < quanti; i++) {
+                    if (standard[k] >= r[i].mMinimum - 0.5 && standard[k] <= r[i].mMaximum + 0.5) {
+                        [voci addObject:[NSString stringWithFormat:@"%d", (int)standard[k]]];
+                        break;
+                    }
+                }
+            }
+            free(r);
+            scrivi_riga(stdout, [NSString stringWithFormat:@"{\"ok\":true,\"attuale\":%d,\"frequenze\":[%@]}",
+                (int)(frequenza(d) + 0.5), [voci componentsJoinedByString:@","]]);
+            return 0;
+        }
+        if ([cmd isEqualToString:@"imposta_frequenza"] && argc > 3) {
+            AudioObjectID d = dispositivo_da_uid([NSString stringWithUTF8String:argv[2]]);
+            if (d == kAudioObjectUnknown) return errore(@"uscita non trovata", 0);
+            Float64 hz = atof(argv[3]);
+            AudioObjectPropertyAddress a = indirizzo(kAudioDevicePropertyNominalSampleRate);
+            OSStatus st = AudioObjectSetPropertyData(d, &a, 0, NULL, sizeof(hz), &hz);
+            if (st != noErr) return errore(@"l'uscita non accetta questa frequenza", st);
+            for (int i = 0; i < 20 && (int)(frequenza(d) + 0.5) != (int)(hz + 0.5); i++) usleep(50000);
+            scrivi_riga(stdout, [NSString stringWithFormat:@"{\"ok\":true,\"attuale\":%d}",
+                                 (int)(frequenza(d) + 0.5)]);
             return 0;
         }
         if ([cmd isEqualToString:@"microfono"]) {

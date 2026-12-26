@@ -70,6 +70,8 @@ jobs:
           ./vr_cattura_mac sessioni || true
           ./vr_cattura_mac uscite
           ./vr_cattura_mac microfono
+          U=$(./vr_cattura_mac uscita | python3 -c "import json,sys; print(json.load(sys.stdin).get('uid') or '')")
+          [ -n "$U" ] && ./vr_cattura_mac frequenze "$U"
 
       # AudioLab Cavo: cavo audio virtuale (driver HAL), dal codice di BlackHole
       # (GPL-3.0) con nome e identificativi propri; per i Mac senza cattura nativa

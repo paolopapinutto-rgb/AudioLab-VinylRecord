@@ -1,4 +1,4 @@
-# AudioLab - VinylRecord 0.4.3
+# AudioLab - VinylRecord 0.4.4
 
 Registrazione dei dischi in vinile e del suono del computer o di una singola app (Windows e Mac), stabile e senza "progetti" da salvare: l'audio viene scritto sul disco mentre registri. Fa parte di AudioLab insieme ad AudioOptimizer, che si occupa del restauro e del suono.
 
@@ -31,6 +31,11 @@ Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M
 - **Esporta:** master in 24 bit o 32 bit float alla frequenza della registrazione (copia identica al bit se il formato è lo stesso), **copia CD 16 bit / 44,1 kHz** con ricampionamento di alta qualità (piatto fino a circa 20 kHz, oltre 100 dB di attenuazione sopra 22,05 kHz) e dither TPDF, e **MP3 320 kbps**. Master e copia CD in **WAV, FLAC o AIFF**. Con **Bilancia i canali** il canale più forte viene abbassato nei file esportati, misurando la differenza con un clic.
 
 Le registrazioni vanno in `Documenti/AudioLab VinylRecord` (si può cambiare dal programma).
+
+## Novità della 0.4.4 (Mac)
+
+- Con «Suono del Mac», un'app o AudioLab Cavo la **Frequenza** si sceglie: il menu mostra quelle che l'uscita del Mac accetta (44,1 / 48 / 88,2 / 96 kHz…) e cambiandola VinylRecord imposta l'uscita e riapre la cattura, sempre in digitale.
+- Su Windows non cambia niente (il menu spiega dove si cambia la frequenza di Windows).
 
 ## Novità della 0.4.3 (Mac)
 
