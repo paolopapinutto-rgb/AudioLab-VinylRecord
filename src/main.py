@@ -14,6 +14,7 @@ Pausa (stesso file, dissolvenza di 10 ms contro i clic) e Scarta (nel cestino).
 import os
 import shutil
 import sys
+import threading
 
 os.environ.setdefault("SD_ENABLE_ASIO", "1")  # prima di importare sounddevice
 
@@ -39,7 +40,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.4.4"
+VERSIONE = "0.4.5"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -1033,6 +1034,92 @@ class Finestra(QMainWindow):
         if b is not None:
             testo = "Salvata: %s (%s)" % (os.path.basename(b.cartella), bozze.durata_testo(secondi))
             self.lbl_info.setText(testo + ("\n" + messaggio if messaggio else ""))
+            if secondi and secondi > 0.5:
+                self._salva_auto(b, testo)
+
+    # ------------------------------------------------------------ salvataggio automatico
+    def _salva_auto(self, b, testo):
+        """Dopo lo Stop: esporta da solo nel formato scelto in Impostazioni (in sottofondo)
+        e, se chiesto, sposta la bozza nel cestino quando il file è pronto."""
+        import esporta
+        scelta = self.imp.get("salva_auto")
+        lav = esporta.lavori_auto(bozze.apri(b.cartella), self.imp.cartella_esporta(), scelta)
+        if not lav:
+            return
+        if getattr(self, "_auto", None) is not None:
+            self._auto["coda"].append((b, testo, lav))
+            return
+        self._avvia_auto(b, testo, lav)
+
+    def _avvia_auto(self, b, testo, lav):
+        import esporta
+        stato = {"bozza": b, "testo": testo, "lav": lav, "frazione": 0.0, "esito": None,
+                 "coda": getattr(self, "_auto", None) and self._auto["coda"] or [],
+                 "nome": esporta.SALVA_AUTO[self.imp.get("salva_auto")]}
+
+        def lavora():
+            try:
+                os.makedirs(self.imp.cartella_esporta(), exist_ok=True)
+                for x in lav:
+                    esporta.esporta(b.wav, x["percorso"], x["formato"], x["sr"], dither=x["dither"],
+                                    avanzamento=lambda f: stato.__setitem__("frazione", f),
+                                    contenitore=x["contenitore"], titolo=x["titolo"])
+                stato["esito"] = ("ok", [x["percorso"] for x in lav])
+            except Exception as e:
+                stato["esito"] = ("errore", e)
+
+        self._auto = stato
+        stato["thread"] = threading.Thread(target=lavora, name="salva_auto", daemon=True)
+        stato["thread"].start()
+        if getattr(self, "timer_auto", None) is None:
+            self.timer_auto = QTimer(self)
+            self.timer_auto.timeout.connect(self._controlla_auto)
+        self.timer_auto.start(200)
+
+    def _controlla_auto(self):
+        st = self._auto
+        if st is None:
+            return
+        registra = self.reg.registra
+        if st["esito"] is None:
+            if not registra:
+                self.lbl_info.setText("%s\nSalvo in %s… %d%%" % (st["testo"], st["nome"],
+                                                                 int(st["frazione"] * 100)))
+            return
+        self.timer_auto.stop()
+        esito, dato = st["esito"]
+        if esito == "ok":
+            fine = "%s\nSalvata anche in %s: %s" % (st["testo"], st["nome"],
+                                                    ", ".join(os.path.basename(p) for p in dato))
+            if self.imp.get("salva_auto_solo"):
+                from PySide6.QtCore import QFile
+                if QFile.moveToTrash(st["bozza"].cartella):
+                    fine += "\nLa bozza è nel cestino."
+                else:
+                    fine += "\nNon sono riuscito a spostare la bozza nel cestino: l'ho lasciata."
+                self.aggiorna_bozze()
+        else:
+            fine = "%s\nSalvataggio in %s non riuscito: %s (la bozza c'è, puoi usare Esporta…)" % (
+                st["testo"], st["nome"], dato)
+        if not registra:
+            self.lbl_info.setText(fine)
+        coda = st["coda"]
+        self._auto = None
+        if coda:
+            b, testo, lav = coda.pop(0)
+            self._avvia_auto(b, testo, lav)
+            self._auto["coda"] = coda
+
+    def aspetta_salvataggio(self, secondi=120):
+        """Chiusura del programma (e prove): attende che il salvataggio automatico finisca,
+        così non restano file a metà."""
+        import time
+        fine = time.time() + secondi
+        while getattr(self, "_auto", None) is not None and time.time() < fine:
+            QApplication.processEvents()
+            time.sleep(0.05)
+            if self._auto is not None and self._auto["esito"] is not None:
+                self._controlla_auto()
 
     def _aggiorna_stato(self):
         msg = self.reg.controlla()
@@ -1334,6 +1421,12 @@ class Finestra(QMainWindow):
                 ev.ignore()
                 return
             self.ferma_registrazione()
+        if getattr(self, "_auto", None) is not None:       # salvataggio automatico in corso
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                self.aspetta_salvataggio()
+            finally:
+                QApplication.restoreOverrideCursor()
         self.timer_livelli.stop()
         self.timer_stato.stop()
         self.reg.chiudi()

@@ -331,3 +331,23 @@ def lavori(bozza, cartella, master=None, cd=False, contenitore_master="wav",
                     "formato": "mp3", "contenitore": "mp3", "sr": FREQ_CD,
                     "dither": False, "titolo": titolo})
     return out
+
+
+# ---------------------------------------------------------------- salvataggio automatico
+SALVA_AUTO = {
+    "": "Niente (solo la bozza)",
+    "mp3": "MP3 320 kbps",
+    "flac": "FLAC (24 bit, frequenza della registrazione)",
+    "cd": "WAV CD (16 bit, 44,1 kHz)",
+}
+
+
+def lavori_auto(bozza, cartella, scelta):
+    """Lavoro del salvataggio automatico dopo lo Stop (lista, vuota se «niente»)."""
+    if scelta == "mp3":
+        return lavori(bozza, cartella, mp3=True)
+    if scelta == "flac":
+        return lavori(bozza, cartella, master="pcm24", contenitore_master="flac")
+    if scelta == "cd":
+        return lavori(bozza, cartella, cd=True, contenitore_cd="wav")
+    return []

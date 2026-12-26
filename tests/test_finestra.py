@@ -447,3 +447,64 @@ def test_mac_avviso_microfono(tmp_path, monkeypatch):
     assert "Privacy e sicurezza → Microfono" in f.lbl_ingresso.text()
     assert f.lbl_ingresso.objectName() == "errore"
     f.close()
+
+
+def test_salvataggio_automatico(tmp_path, monkeypatch):
+    """Stop → il file nel formato scelto in Impostazioni compare da solo in Esportati;
+    con «tieni solo il file salvato» la bozza va nel cestino."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    from test_registratore import SchedaFinta, _segnale
+    import registratore
+    import bozze
+    import esporta
+    from PySide6.QtCore import QFile
+    monkeypatch.setattr(dispositivi, "elenco_schede", lambda i: [
+        {"indice": 3, "nome": "Quantum finta", "ingressi": 2, "frequenza": 48000}])
+    monkeypatch.setattr(dispositivi, "frequenze_possibili", lambda *a: [48000])
+    reg = registratore.Registratore(lambda **p: SchedaFinta(_segnale(48000 * 30), **p))
+    monkeypatch.setattr(registratore, "Registratore", lambda: reg)
+    cestino = []
+    monkeypatch.setattr(QFile, "moveToTrash", staticmethod(lambda p: cestino.append(p) or True))
+    app, f = _finestra(tmp_path, monkeypatch, [(0, "Prova", "Prova")])
+    import time
+    for scelta, solo, estensione in (("mp3", False, ".mp3"), ("flac", True, ".flac"),
+                                     ("cd", False, ".wav")):
+        f.imp.set("salva_auto", scelta)
+        f.imp.set("salva_auto_solo", solo)
+        f.ed_nome.setText("Auto %s" % scelta)
+        f.btn_rec.click()
+        fine = time.time() + 10
+        while reg.stato_registrazione()[0] < 0.5 and time.time() < fine:
+            time.sleep(0.05)
+            app.processEvents()
+        f.btn_rec.click()
+        f.aspetta_salvataggio()
+        usciti = [n for n in os.listdir(f.imp.cartella_esporta()) if n.startswith("Auto %s" % scelta)]
+        assert len(usciti) == 1 and usciti[0].endswith(estensione), usciti
+        assert "Salvata anche in %s" % esporta.SALVA_AUTO[scelta] in f.lbl_info.text(), f.lbl_info.text()
+        assert ("cestino" in f.lbl_info.text()) == solo
+    assert len(cestino) == 1 and "Auto flac" in cestino[0]
+    # «niente»: nessun file in più
+    prima = len(os.listdir(f.imp.cartella_esporta()))
+    f.imp.set("salva_auto", "")
+    f.btn_rec.click()
+    time.sleep(0.6)
+    app.processEvents()
+    f.btn_rec.click()
+    f.aspetta_salvataggio()
+    assert len(os.listdir(f.imp.cartella_esporta())) == prima
+    assert len(bozze.elenco(str(tmp_path))) == 4
+    f.close()
+
+
+def test_impostazione_salvataggio(tmp_path, monkeypatch):
+    import finestra_info
+    app, f = _finestra(tmp_path, monkeypatch)
+    d = finestra_info.FinestraInfo(f, "0", "3", f.imp, None, 1)
+    assert d.cb_salva.currentData() == "" and not d.chk_salva_solo.isEnabled()
+    d.cb_salva.setCurrentIndex(d.cb_salva.findData("mp3"))
+    assert f.imp.get("salva_auto") == "mp3" and d.chk_salva_solo.isEnabled()
+    d.chk_salva_solo.setChecked(True)
+    assert f.imp.get("salva_auto_solo") is True
+    d.close()
+    f.close()

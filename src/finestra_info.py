@@ -6,8 +6,8 @@ import sys
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
-    QButtonGroup, QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton,
-    QTabWidget, QVBoxLayout, QWidget,
+    QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton,
+    QScrollArea, QTabWidget, QVBoxLayout, QWidget,
 )
 
 URL_GITHUB = "https://github.com/paolopapinutto-rgb/AudioLab-VinylRecord"
@@ -224,12 +224,43 @@ class FinestraInfo(QDialog):
         lay.addWidget(_label("Si cambiano con «Cambia cartella…» sotto le bozze e nella finestra "
                              "Esporta.", "etichetta"))
         lay.addWidget(_separatore())
+        lay.addWidget(_label("Salvataggio automatico", "sezione"))
+        import esporta
+        riga_s = QHBoxLayout()
+        riga_s.addWidget(_label("Alla fine di ogni registrazione salva anche in:", "etichetta"))
+        self.cb_salva = QComboBox()
+        for chiave, testo in esporta.SALVA_AUTO.items():
+            self.cb_salva.addItem(testo, chiave)
+        self.cb_salva.setCurrentIndex(max(0, self.cb_salva.findData(imp.get("salva_auto"))))
+        self.cb_salva.currentIndexChanged.connect(self._cambia_salva)
+        riga_s.addWidget(self.cb_salva, 1)
+        lay.addLayout(riga_s)
+        self.chk_salva_solo = QCheckBox("Tieni solo il file salvato (la bozza va nel cestino)")
+        self.chk_salva_solo.setChecked(imp.get("salva_auto_solo"))
+        self.chk_salva_solo.toggled.connect(lambda v: imp.set("salva_auto_solo", bool(v)))
+        lay.addWidget(self.chk_salva_solo)
+        lay.addWidget(_label("Il file va nella cartella Esportati appena premi Stop. La bozza (il WAV "
+                             "che si scrive mentre registri) protegge la registrazione se il computer "
+                             "si blocca e si può riesportare senza perdite.", "etichetta"))
+        self._cambia_salva()
+
+        lay.addWidget(_separatore())
         lay.addWidget(_label("Le impostazioni restano sul tuo computer (registro di Windows o "
                              "preferenze del Mac).", "etichetta"))
         lay.addStretch(1)
         w = QWidget()
         w.setLayout(lay)
-        return w
+        area = QScrollArea()          # se lo schermo è basso si scorre invece di schiacciare
+        area.setWidgetResizable(True)
+        area.setFrameShape(QScrollArea.NoFrame)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        area.setWidget(w)
+        return area
+
+    def _cambia_salva(self, *_):
+        scelta = self.cb_salva.currentData() or ""
+        self.imp.set("salva_auto", scelta)
+        self.chk_salva_solo.setEnabled(bool(scelta))
 
     def _stato_cavo(self, messaggio=None):
         import cattura

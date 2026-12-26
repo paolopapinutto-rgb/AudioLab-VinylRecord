@@ -429,6 +429,11 @@ def contenuto():
         "nella bozza.",
         "I file vanno in <b>Documenti/AudioLab VinylRecord/Esportati</b> (o nella cartella che scegli) con il "
         "nome della bozza, per esempio «Artista - Album lato A - CD 16bit 44,1 kHz.wav».",
+        "<b>Salvataggio automatico</b>: in Informazioni → Impostazioni puoi scegliere un formato (MP3 320 "
+        "kbps, FLAC 24 bit o WAV CD) in cui ogni registrazione viene salvata da sola appena premi Stop, "
+        "nella cartella Esportati. Con «Tieni solo il file salvato» la bozza va poi nel cestino. La bozza "
+        "si scrive comunque mentre registri: è quella che protegge la registrazione se il computer si "
+        "blocca.",
         "Barra di avanzamento e <b>Annulla</b>: un'esportazione annullata non lascia file a metà. Un lato "
         "di 20 minuti a 96 kHz richiede circa mezzo minuto.",
         "Se la registrazione è in 32 bit float con picchi sopra 0 dB, il programma avvisa quanti campioni "
