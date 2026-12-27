@@ -385,6 +385,8 @@ def test_mac_scegli_uscita(tmp_path, monkeypatch):
         scelte.append((uid, hz))
         return hz
     monkeypatch.setattr(cattura, "imposta_frequenza", imposta_f)
+    # qui la cattura finta arriva alla frequenza dell'uscita
+    monkeypatch.setattr(cattura.StreamCattura, "samplerate", property(lambda st: st._richiesta))
     monkeypatch.setattr(cattura, "info", lambda tempo=8: {
         "ok": True, "rate": freq[stato["attuale"]], "dispositivo": stato["attuale"]})
     app, f = _finestra(tmp_path, monkeypatch)
@@ -507,4 +509,35 @@ def test_impostazione_salvataggio(tmp_path, monkeypatch):
     d.chk_salva_solo.setChecked(True)
     assert f.imp.get("salva_auto_solo") is True
     d.close()
+    f.close()
+
+
+def test_frequenza_vera_della_cattura(tmp_path, monkeypatch):
+    """Uscita a 44,1 kHz ma la cattura arriva a 48 kHz (come la singola app su Windows o il Mac
+    dopo un cambio di frequenza): il file va scritto a 48 kHz, altrimenti suona più lento."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import cattura
+    import bozze
+    import time
+    import wavlive
+    from test_cattura import FINTO
+    monkeypatch.setattr(cattura, "disponibile", lambda: True)
+    monkeypatch.setattr(cattura, "_comando", lambda *a: [sys.executable, FINTO] + list(a))
+    monkeypatch.setattr(cattura, "_SENZA_FINESTRA", 0)
+    monkeypatch.setattr(cattura, "info", lambda tempo=8: {
+        "ok": True, "rate": 44100, "dispositivo": "Altoparlanti a 44,1"})
+    app, f = _finestra(tmp_path, monkeypatch)
+    f.cb_sorgente.setCurrentIndex(f.cb_sorgente.findData("sistema"))
+    assert f.btn_rec.isEnabled(), f.lbl_ingresso.text()
+    assert f.reg.config["frequenza"] == 48000 and f.reg.config["richiesta"] == 44100
+    assert f.cb_frequenza.currentData() == 48000
+    assert "48 kHz" in f.lbl_ingresso.text()
+    f.btn_rec.click()
+    fine = time.time() + 10
+    while f.reg.stato_registrazione()[0] < 0.2 and time.time() < fine:
+        time.sleep(0.05)
+    f.btn_rec.click()
+    b = bozze.elenco(str(tmp_path))[0]
+    assert b.dati["frequenza"] == 48000
+    assert wavlive.leggi_info(b.wav)["rate"] == 48000
     f.close()

@@ -87,8 +87,16 @@ class Registratore:
                 pass
             raise
         self.stream = s
+        # la frequenza vera dello stream (con la cattura del computer può essere diversa da
+        # quella chiesta): è quella che va scritta nel file, altrimenti suona più lento o veloce
+        vera = getattr(s, "samplerate", None)
+        try:
+            vera = int(round(float(vera))) if vera else int(frequenza)
+        except (TypeError, ValueError):
+            vera = int(frequenza)
         self.config = dict(indice=indice, driver=nome_hostapi, canali=list(canali),
-                           frequenza=int(frequenza), esclusivo=esclusivo, n_canali=n_out)
+                           frequenza=vera, esclusivo=esclusivo, n_canali=n_out,
+                           richiesta=int(frequenza))
 
     def chiudi(self):
         """Chiude l'ingresso (e prima ferma un'eventuale registrazione)."""

@@ -40,7 +40,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.4.5"
+VERSIONE = "0.4.6"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -652,6 +652,15 @@ class Finestra(QMainWindow):
             return
         self.vu.imposta_canali(2)
         self.btn_rec.setEnabled(True)
+        vera = (self.reg.config or {}).get("frequenza") or rate
+        if vera != rate:
+            # la cattura arriva a un'altra frequenza: si registra (e si mostra) quella vera
+            self._caricamento = True
+            if self.cb_frequenza.findData(vera) < 0:
+                self.cb_frequenza.addItem(_khz(vera), vera)
+            self.cb_frequenza.setCurrentIndex(self.cb_frequenza.findData(vera))
+            self._caricamento = False
+            rate = vera
         if app is not None:
             self._mostra_ingresso("Ingresso aperto: app %s · %s\nSi registra solo l'audio di questa "
                                   "app; il livello dipende dal suo volume." % (nome_app, _khz(rate)),

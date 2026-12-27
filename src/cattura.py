@@ -355,6 +355,7 @@ class StreamCattura:
     def __init__(self, callback=None, comando=("sistema",), **_altri):
         self.callback = callback
         self.comando = tuple(comando)
+        self._richiesta = _altri.get("samplerate")
         self.p = None
         self.info = None
         self.errore = None
@@ -364,6 +365,16 @@ class StreamCattura:
     @property
     def active(self):
         return self.p is not None and self.p.poll() is None and not self._fine
+
+    @property
+    def samplerate(self):
+        """Frequenza vera dell'audio che arriva (quella che il programma di cattura dichiara
+        partendo). Può essere diversa dall'uscita: la cattura della singola app su Windows
+        arriva sempre a 48 kHz, e sul Mac la cattura può restare alla sua frequenza."""
+        try:
+            return int((self.info or {}).get("rate") or self._richiesta or 0) or None
+        except (TypeError, ValueError):
+            return self._richiesta
 
     def start(self):
         self._fine = False

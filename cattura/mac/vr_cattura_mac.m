@@ -500,6 +500,10 @@ static int cattura(pid_t pid_app) {
             return errore(@"non riesco ad avviare la cattura", st);
         }
 
+        // frequenza vera: quella del dispositivo da cui arriva l'audio (il tap può restare
+        // alla sua frequenza anche se l'uscita del Mac è stata cambiata)
+        Float64 vera = frequenza(agg);
+        if (vera > 0) f.mSampleRate = vera;
         NSString *testa = pid_app > 0
             ? [NSString stringWithFormat:@"{\"ok\":true,\"versione\":%d,\"rate\":%d,\"canali\":2,"
                @"\"app\":%d,\"float\":true,\"dispositivo\":%@}", VERSIONE,
