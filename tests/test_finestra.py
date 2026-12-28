@@ -588,3 +588,23 @@ def test_windows_sceglie_uscita(tmp_path, monkeypatch):
     f2.cb_sorgente.setCurrentIndex(k)
     assert f2.cb_scheda.currentText().startswith("Qualsiasi uscita") and not f2.cb_scheda.isEnabled()
     f2.close()
+
+
+def test_driver_libero_con_il_suono_del_computer(tmp_path, monkeypatch):
+    """Con «Suono del computer» o un'app il Driver resta sceglibile: un driver della scheda
+    riporta da solo alla sorgente «Scheda audio» con quel driver."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import cattura
+    from test_cattura import FINTO
+    monkeypatch.setattr(cattura, "disponibile", lambda: True)
+    monkeypatch.setattr(cattura, "_comando", lambda *a: [sys.executable, FINTO] + list(a))
+    monkeypatch.setattr(cattura, "_SENZA_FINESTRA", 0)
+    app, f = _finestra(tmp_path, monkeypatch, [(0, "Windows WASAPI", "WASAPI"), (1, "ASIO", "ASIO")])
+    f.cb_sorgente.setCurrentIndex(f.cb_sorgente.findData("sistema"))
+    testi = [f.cb_driver.itemText(i) for i in range(f.cb_driver.count())]
+    assert testi[0] == "Suono del computer" and "ASIO (scheda audio)" in testi
+    assert f.cb_driver.isEnabled()
+    f.cb_driver.setCurrentIndex(f.cb_driver.findText("ASIO (scheda audio)"))
+    assert f.sorgente() == "scheda"
+    assert f.cb_driver.currentData() == (1, "ASIO") and f.cb_driver.isEnabled()
+    f.close()

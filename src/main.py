@@ -40,7 +40,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.4.7"
+VERSIONE = "0.4.8"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -549,6 +549,9 @@ class Finestra(QMainWindow):
         scheda = self.sorgente() == "scheda"
         for w in (self.cb_driver, self.cb_scheda, self.cb_ingressi, self.cb_frequenza):
             w.setEnabled(scheda and not self.reg.registra)
+        if not scheda and not self.reg.registra:
+            # il Driver resta sceglibile: un driver della scheda riporta a «Scheda audio»
+            self.cb_driver.setEnabled(self.cb_driver.count() > 1)
         if not scheda:
             self.chk_esclusivo.setVisible(False)
         if (not scheda and not cattura.MAC and self.sorgente() == "sistema"
@@ -593,6 +596,15 @@ class Finestra(QMainWindow):
         for cb in (self.cb_driver, self.cb_scheda, self.cb_ingressi, self.cb_frequenza):
             cb.clear()
         self.cb_driver.addItem("Suono del computer", (None, "Suono del computer"))
+        # anche i driver della scheda: sceglierne uno passa alla sorgente «Scheda audio»
+        try:
+            drv = dispositivi.elenco_driver() if dispositivi.errore_libreria() is None else []
+        except Exception:
+            drv = []
+        if drv:
+            self.cb_driver.insertSeparator(self.cb_driver.count())
+            for indice, nome, mostrato in drv:
+                self.cb_driver.addItem("%s (scheda audio)" % mostrato, (indice, nome))
         self._caricamento = False
         # Windows, suono del computer: l'uscita da registrare si sceglie (Cavo 1, Cavo 2…)
         win_sistema = not cattura.MAC and self.sorgente() == "sistema"
@@ -807,6 +819,14 @@ class Finestra(QMainWindow):
                 self.cb_ingressi.currentData())
 
     def _cambio(self, cosa):
+        if (cosa == "driver" and self.sorgente() != "scheda" and not self._caricamento
+                and not self.reg.registra):
+            d = self.cb_driver.currentData()
+            if d and d[0] is not None:
+                # scelto un driver della scheda: si passa alla sorgente «Scheda audio»
+                self.imp.set("driver", d[1])
+                self.cb_sorgente.setCurrentIndex(self.cb_sorgente.findData("scheda"))
+            return
         if (cosa == "scheda" and not cattura.MAC and self.sorgente() == "sistema"
                 and not self._caricamento and not self.reg.registra):
             uid = (self.cb_scheda.currentData() or {}).get("uid")
