@@ -1,4 +1,4 @@
-# AudioLab - VinylRecord 0.4.8
+# AudioLab - VinylRecord 0.4.9
 
 Registrazione dei dischi in vinile e del suono del computer o di una singola app (Windows e Mac), stabile e senza "progetti" da salvare: l'audio viene scritto sul disco mentre registri. Fa parte di AudioLab insieme ad AudioOptimizer, che si occupa del restauro e del suono.
 
@@ -31,6 +31,10 @@ Per sapere che Mac hai: menu Apple → Informazioni su questo Mac. "Chip Apple M
 - **Esporta:** master in 24 bit o 32 bit float alla frequenza della registrazione (copia identica al bit se il formato è lo stesso), **copia CD 16 bit / 44,1 kHz** con ricampionamento di alta qualità (piatto fino a circa 20 kHz, oltre 100 dB di attenuazione sopra 22,05 kHz) e dither TPDF, e **MP3 320 kbps**. Master e copia CD in **WAV, FLAC o AIFF**. Con **Bilancia i canali** il canale più forte viene abbassato nei file esportati, misurando la differenza con un clic.
 
 Le registrazioni vanno in `Documenti/AudioLab VinylRecord` (si può cambiare dal programma).
+
+## Novità della 0.4.9 (Windows)
+
+- Con una **singola app** (Spotify, il browser…) il menu **Scheda** sceglie su quale uscita suona l'app: l'uscita predefinita di Windows, la scheda audio, Cavo 1, Cavo 2… come in Impostazioni → Audio → Mixer volume. La registrazione dell'app continua senza interruzioni, in digitale. Usa una funzione di Windows non documentata (la stessa di EarTrumpet): se Windows non la permette, VinylRecord lo dice e la registrazione va comunque.
 
 ## Novità della 0.4.8
 

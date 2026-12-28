@@ -164,6 +164,30 @@ def sessioni(tempo=8):
     return d
 
 
+def instrada(pid, uscita="", tempo=8):
+    """Windows: manda l'audio dell'app PID sull'uscita (ID; "" = di nuovo la predefinita),
+    come Impostazioni → Audio → Mixer volume. (ok, errore)."""
+    try:
+        args = ("instrada", str(int(pid))) + ((uscita,) if uscita else ())
+        r = subprocess.run(_comando(*args), capture_output=True, timeout=tempo,
+                           stdin=subprocess.DEVNULL, creationflags=_SENZA_FINESTRA)
+        d = _json(r.stdout.decode("utf-8", "replace") + "\n" + r.stderr.decode("utf-8", "replace")) or {}
+    except Exception as e:
+        return False, str(e)
+    return bool(d.get("ok")), d.get("errore", "")
+
+
+def instradamento(pid, tempo=8):
+    """Windows: ID dell'uscita su cui va l'app ("" = la predefinita, None = non si sa)."""
+    try:
+        r = subprocess.run(_comando("instradamento", str(int(pid))), capture_output=True,
+                           timeout=tempo, stdin=subprocess.DEVNULL, creationflags=_SENZA_FINESTRA)
+        d = _json(r.stdout.decode("utf-8", "replace")) or {}
+    except Exception:
+        return None
+    return d.get("uid") if d.get("ok") else None
+
+
 def fabbrica_sistema(uscita=None):
     """Suono del computer: tutta l'uscita predefinita o, su Windows, quella scelta (per
     esempio Cavo 1 di AudioLoopBack) senza cambiare la predefinita."""

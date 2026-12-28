@@ -583,10 +583,26 @@ def test_windows_sceglie_uscita(tmp_path, monkeypatch):
     f2.cb_sorgente.setCurrentIndex(0)
     f2.cb_sorgente.setCurrentIndex(f2.cb_sorgente.findData("sistema"))
     assert f2.cb_scheda.currentText() == "Cavo 1 (AudioLoopBack)"
-    # con un'app: qualsiasi uscita, bloccata
+    # con un'app: la Scheda sceglie su quale uscita suona l'app
+    spostamenti = []
+    monkeypatch.setattr(cattura, "instradamento", lambda pid: "")
+    monkeypatch.setattr(cattura, "instrada",
+                        lambda pid, uid="": spostamenti.append((pid, uid)) or (True, ""))
     k = next(i for i in range(f2.cb_sorgente.count()) if str(f2.cb_sorgente.itemData(i)).startswith("app:"))
     f2.cb_sorgente.setCurrentIndex(k)
-    assert f2.cb_scheda.currentText().startswith("Qualsiasi uscita") and not f2.cb_scheda.isEnabled()
+    assert f2.cb_scheda.currentText() == "Uscita predefinita di Windows" and f2.cb_scheda.isEnabled()
+    assert f2.cb_scheda.count() == 4 and f2.btn_rec.isEnabled()
+    comando = f2.reg.stream.comando
+    f2.cb_scheda.setCurrentIndex(f2.cb_scheda.findText("Cavo 1 (AudioLoopBack)"))
+    assert spostamenti and spostamenti[-1][1] == "{cavo1}"
+    assert f2.reg.stream.comando == comando          # la cattura dell'app non si ferma
+    assert "ora suona su: Cavo 1" in f2.lbl_info.text()
+    f2.cb_scheda.setCurrentIndex(0)
+    assert spostamenti[-1][1] == ""                 # di nuovo sulla predefinita
+    # se Windows non lo permette lo si dice, e la registrazione va comunque
+    monkeypatch.setattr(cattura, "instrada", lambda pid, uid="": (False, "non supportato"))
+    f2.cb_scheda.setCurrentIndex(2)
+    assert "Mixer volume" in f2.lbl_info.text() and f2.btn_rec.isEnabled()
     f2.close()
 
 

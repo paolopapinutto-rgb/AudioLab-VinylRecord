@@ -335,7 +335,11 @@ def contenuto():
         "partire e premi il pulsante con la freccia circolare accanto al menu, che aggiorna l'elenco.",
         "<b>Windows, Suono del computer:</b> nel menu <b>Scheda</b> scegli quale uscita registrare "
         "(altoparlanti, cuffie, oppure Cavo 1 e Cavo 2 di AudioLoopBack); l'uscita predefinita di Windows "
-        "non cambia e la scelta resta per le volte dopo. Con un'app la Scheda è «qualsiasi uscita».",
+        "non cambia e la scelta resta per le volte dopo.",
+        "<b>Windows, singola app:</b> il menu <b>Scheda</b> sceglie su quale uscita suona l'app "
+        "(come Impostazioni → Audio → Mixer volume): per esempio Spotify su Cavo 1 mentre il resto "
+        "esce dalle casse. La registrazione dell'app non si ferma. Il <b>Driver</b> resta sceglibile: "
+        "scegliendo WASAPI o ASIO si torna alla scheda audio.",
         "La registrazione è digitale, senza passare da convertitori, alla frequenza dell'uscita (di solito "
         "48 kHz). Driver, scheda e frequenza non si scelgono.",
         "Il livello dipende dal volume dell'app (e, per «Suono del computer», anche da quello di Windows): "

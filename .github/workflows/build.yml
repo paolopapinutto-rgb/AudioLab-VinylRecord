@@ -174,7 +174,7 @@ jobs:
       - name: Compila vr_cattura.exe
         shell: cmd
         run: |
-          cl /nologo /O2 /EHsc /std:c++17 /utf-8 /W3 cattura\windows\vr_cattura.cpp /Fe:vr_cattura.exe ole32.lib mmdevapi.lib version.lib || exit /b 1
+          cl /nologo /O2 /EHsc /std:c++17 /utf-8 /W3 cattura\windows\vr_cattura.cpp /Fe:vr_cattura.exe ole32.lib mmdevapi.lib version.lib runtimeobject.lib || exit /b 1
           vr_cattura.exe --versione
           vr_cattura.exe info
           vr_cattura.exe sessioni

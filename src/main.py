@@ -40,7 +40,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.4.8"
+VERSIONE = "0.4.9"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -554,7 +554,7 @@ class Finestra(QMainWindow):
             self.cb_driver.setEnabled(self.cb_driver.count() > 1)
         if not scheda:
             self.chk_esclusivo.setVisible(False)
-        if (not scheda and not cattura.MAC and self.sorgente() == "sistema"
+        if (not scheda and not cattura.MAC and self.sorgente() in ("sistema", "app")
                 and not self.reg.registra):
             self.cb_scheda.setEnabled(self.cb_scheda.count() > 1)
         if not scheda and cattura.MAC and not self.reg.registra:
@@ -572,6 +572,21 @@ class Finestra(QMainWindow):
         self.reg.chiudi()               # col Cavo rimette l'uscita di prima e toglie quella multipla
         cattura.imposta_uscita(uid)
         self.apri_sistema()
+
+    def _sposta_app(self):
+        """Windows: manda l'app scelta sull'uscita del menu Scheda. La cattura dell'app non
+        si ferma: prende l'audio dell'app ovunque suoni."""
+        app = self._app.get(self.cb_sorgente.currentData())
+        d = self.cb_scheda.currentData() or {}
+        if not app or not d.get("app"):
+            return
+        ok, errore = cattura.instrada(app["pid"], d.get("uid") or "")
+        nome = app.get("nome") or app.get("exe")
+        if ok:
+            self.lbl_info.setText("%s ora suona su: %s" % (nome, self.cb_scheda.currentText()))
+        else:
+            self.lbl_info.setText("Windows non ha spostato %s (%s): puoi farlo da Impostazioni → "
+                                  "Audio → Mixer volume. La registrazione va comunque." % (nome, errore))
 
     def _cambia_frequenza_mac(self):
         """Mac: scelta un'altra frequenza: si cambia quella dell'uscita e si riapre la cattura."""
@@ -608,7 +623,8 @@ class Finestra(QMainWindow):
         self._caricamento = False
         # Windows, suono del computer: l'uscita da registrare si sceglie (Cavo 1, Cavo 2…)
         win_sistema = not cattura.MAC and self.sorgente() == "sistema"
-        lista = cattura.uscite() if (cattura.MAC or win_sistema) else {}
+        win_app = not cattura.MAC and self.sorgente() == "app" and app is not None
+        lista = cattura.uscite() if (cattura.MAC or win_sistema or win_app) else {}
         uscita_win = None
         if win_sistema and lista.get("uscite"):
             voluta = self.imp.get("uscita_windows")
@@ -626,6 +642,21 @@ class Finestra(QMainWindow):
         dispositivo = inf.get("dispositivo") or "uscita predefinita"
         self._caricamento = True
         voci = lista.get("uscite")
+        if win_app and voci:
+            # Windows, singola app: la Scheda sceglie su quale uscita suona l'app
+            dove = cattura.instradamento(app["pid"])
+            self.cb_scheda.addItem("Uscita predefinita di Windows",
+                                   {"indice": None, "nome": dispositivo, "uid": "", "app": True,
+                                    "ingressi": 2, "frequenza": rate})
+            for u in voci:
+                self.cb_scheda.addItem(u["nome"], {"indice": None, "nome": u["nome"], "uid": u["uid"],
+                                                   "app": True, "ingressi": 2, "frequenza": rate})
+            k = next((i + 1 for i, u in enumerate(voci) if dove and u["uid"] == dove), 0)
+            self.cb_scheda.setCurrentIndex(k)
+            self.cb_scheda.setToolTip("Uscita su cui suona l'app (come in Impostazioni → Audio → "
+                                      "Mixer volume). La registrazione dell'app non cambia.")
+            self._instradabile = dove is not None
+            voci = None
         if voci:
             att = uscita_win or lista.get("attuale")
             for u in voci:
@@ -640,12 +671,12 @@ class Finestra(QMainWindow):
                 if cattura.MAC else
                 "Uscita da registrare (anche i cavi virtuali come Cavo 1 e Cavo 2). L'uscita "
                 "predefinita di Windows non cambia.")
-        elif not cattura.MAC and self.sorgente() == "app":
+        elif not cattura.MAC and self.sorgente() == "app" and self.cb_scheda.count() == 0:
             # Windows, singola app: si registra l'app ovunque suoni
             self.cb_scheda.addItem("Qualsiasi uscita (l'audio dell'app ovunque suoni)",
                                    {"indice": None, "nome": dispositivo, "ingressi": 2,
                                     "frequenza": rate})
-        else:
+        elif self.cb_scheda.count() == 0:
             self.cb_scheda.addItem(dispositivo, {"indice": None, "nome": dispositivo,
                                                  "ingressi": 2, "frequenza": rate})
         self.cb_ingressi.addItem("1-2", [0, 1])
@@ -826,6 +857,10 @@ class Finestra(QMainWindow):
                 # scelto un driver della scheda: si passa alla sorgente «Scheda audio»
                 self.imp.set("driver", d[1])
                 self.cb_sorgente.setCurrentIndex(self.cb_sorgente.findData("scheda"))
+            return
+        if (cosa == "scheda" and not cattura.MAC and self.sorgente() == "app"
+                and not self._caricamento):
+            self._sposta_app()
             return
         if (cosa == "scheda" and not cattura.MAC and self.sorgente() == "sistema"
                 and not self._caricamento and not self.reg.registra):

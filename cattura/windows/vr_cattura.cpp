@@ -18,6 +18,10 @@
 //                               Si ferma quando stdin viene chiuso. Con ID registra
 //                               quell'uscita (per esempio Cavo 1) senza cambiare
 //                               quella predefinita di Windows.
+//   vr_cattura.exe instrada PID [ID]   manda l'audio dell'app PID sull'uscita ID (senza ID:
+//                               di nuovo sulla predefinita), come Impostazioni -> Audio ->
+//                               Mixer volume. Funzione di Windows non documentata.
+//   vr_cattura.exe instradamento PID   uscita su cui Windows manda l'app ("" = predefinita)
 //   vr_cattura.exe app PID      come "sistema", ma solo l'audio del processo PID e
 //                               dei suoi figli (process loopback, Windows 11)
 //
@@ -35,6 +39,9 @@
 #include <audioclientactivationparams.h>
 #include <audiopolicy.h>
 #include <propsys.h>
+#include <inspectable.h>
+#include <roapi.h>
+#include <winstring.h>
 #include <fcntl.h>
 #include <io.h>
 #include <stdint.h>
@@ -53,7 +60,7 @@
 #define VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK L"VAD\\Process_Loopback"
 #endif
 
-static const int VERSIONE = 3;
+static const int VERSIONE = 4;
 static const DWORD BUILD_PER_APP = 20348;   // prima build con il process loopback
 static const REFERENCE_TIME BUFFER_100NS = 2000000;   // 200 ms
 
@@ -297,10 +304,85 @@ static IAudioClient* attiva_app(DWORD pid, HRESULT* hr_out) {
     return SUCCEEDED(hr) ? c : nullptr;
 }
 
+// ---------------------------------------------------------------- uscita per app
+// Interfaccia non documentata di Windows usata dal Mixer volume (e da EarTrumpet) per
+// scegliere l'uscita di una singola app. Dopo i metodi di IInspectable ce ne sono 19
+// che qui non servono, poi Set/GetPersistedDefaultAudioEndpoint.
+struct IPolicyUscitaApp : public IInspectable {
+    virtual HRESULT STDMETHODCALLTYPE m01() = 0; virtual HRESULT STDMETHODCALLTYPE m02() = 0;
+    virtual HRESULT STDMETHODCALLTYPE m03() = 0; virtual HRESULT STDMETHODCALLTYPE m04() = 0;
+    virtual HRESULT STDMETHODCALLTYPE m05() = 0; virtual HRESULT STDMETHODCALLTYPE m06() = 0;
+    virtual HRESULT STDMETHODCALLTYPE m07() = 0; virtual HRESULT STDMETHODCALLTYPE m08() = 0;
+    virtual HRESULT STDMETHODCALLTYPE m09() = 0; virtual HRESULT STDMETHODCALLTYPE m10() = 0;
+    virtual HRESULT STDMETHODCALLTYPE m11() = 0; virtual HRESULT STDMETHODCALLTYPE m12() = 0;
+    virtual HRESULT STDMETHODCALLTYPE m13() = 0; virtual HRESULT STDMETHODCALLTYPE m14() = 0;
+    virtual HRESULT STDMETHODCALLTYPE m15() = 0; virtual HRESULT STDMETHODCALLTYPE m16() = 0;
+    virtual HRESULT STDMETHODCALLTYPE m17() = 0; virtual HRESULT STDMETHODCALLTYPE m18() = 0;
+    virtual HRESULT STDMETHODCALLTYPE m19() = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetPersistedDefaultAudioEndpoint(UINT pid, EDataFlow flusso,
+                                                                       ERole ruolo, HSTRING id) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetPersistedDefaultAudioEndpoint(UINT pid, EDataFlow flusso,
+                                                                       ERole ruolo, HSTRING* id) = 0;
+};
+
+static const wchar_t* PREFISSO_ID = L"\\\\?\\SWD#MMDEVAPI#";
+static const wchar_t* SUFFISSO_ID = L"#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
+
+static IPolicyUscitaApp* politica_uscite(DWORD build) {
+    // Windows 11 / 10 21H2 e poi; prima un altro IID con la stessa forma
+    static const IID IID_NUOVO = {0xab3d4648, 0xe242, 0x459f, {0xb0, 0x2f, 0x54, 0x1c, 0x70, 0x30, 0x63, 0x24}};
+    static const IID IID_VECCHIO = {0x2a59116d, 0x6c4f, 0x45e0, {0xa7, 0x4f, 0x70, 0x7e, 0x3f, 0xef, 0x92, 0x58}};
+    const wchar_t* classe = L"Windows.Media.Internal.AudioPolicyConfig";
+    HSTRING hs = nullptr;
+    if (FAILED(WindowsCreateString(classe, (UINT32)wcslen(classe), &hs))) return nullptr;
+    IPolicyUscitaApp* p = nullptr;
+    HRESULT hr = RoGetActivationFactory(hs, build >= 21390 ? IID_NUOVO : IID_VECCHIO, (void**)&p);
+    if (FAILED(hr)) hr = RoGetActivationFactory(hs, build >= 21390 ? IID_VECCHIO : IID_NUOVO, (void**)&p);
+    WindowsDeleteString(hs);
+    return SUCCEEDED(hr) ? p : nullptr;
+}
+
 int wmain(int argc, wchar_t** argv) {
     std::wstring cmd = argc > 1 ? argv[1] : L"";
     if (cmd == L"--versione") {
         printf("vr_cattura %d\n", VERSIONE);
+        return 0;
+    }
+    if (cmd == L"instrada" || cmd == L"instradamento") {
+        DWORD pid = argc > 2 ? (DWORD)wcstoul(argv[2], nullptr, 10) : 0;
+        if (!pid) {
+            fputs("uso: vr_cattura.exe instrada PID [ID] | instradamento PID\n", stderr);
+            return 1;
+        }
+        if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) errore("COM non disponibile", E_FAIL, 2);
+        IPolicyUscitaApp* pol = politica_uscite(build_windows());
+        if (!pol) errore("Questa versione di Windows non permette di scegliere l'uscita di un'app", E_NOINTERFACE, 2);
+        if (cmd == L"instradamento") {
+            HSTRING hs = nullptr;
+            HRESULT hr = pol->GetPersistedDefaultAudioEndpoint(pid, eRender, eMultimedia, &hs);
+            if (FAILED(hr)) errore("Non riesco a leggere l'uscita dell'app", hr, 2);
+            std::wstring w = hs ? WindowsGetStringRawBuffer(hs, nullptr) : L"";
+            if (hs) WindowsDeleteString(hs);
+            size_t a = w.find(L"MMDEVAPI#"), b = w.rfind(L"#{");
+            std::wstring id = (a != std::wstring::npos && b != std::wstring::npos && b > a + 9)
+                                  ? w.substr(a + 9, b - a - 9) : L"";
+            printf("{\"ok\":true,\"uid\":%s}\n", json(utf8(id.c_str())).c_str());
+            fflush(stdout);
+            return 0;
+        }
+        std::wstring id = argc > 3 ? argv[3] : L"";
+        HSTRING hs = nullptr;
+        if (!id.empty()) {
+            std::wstring pieno = std::wstring(PREFISSO_ID) + id + SUFFISSO_ID;
+            if (FAILED(WindowsCreateString(pieno.c_str(), (UINT32)pieno.size(), &hs)))
+                errore("ID dell'uscita non valido", E_INVALIDARG, 2);
+        }
+        HRESULT hr = pol->SetPersistedDefaultAudioEndpoint(pid, eRender, eMultimedia, hs);
+        if (SUCCEEDED(hr)) hr = pol->SetPersistedDefaultAudioEndpoint(pid, eRender, eConsole, hs);
+        if (hs) WindowsDeleteString(hs);
+        if (FAILED(hr)) errore("Windows non ha spostato l'app su quell'uscita", hr, 2);
+        printf("{\"ok\":true}\n");
+        fflush(stdout);
         return 0;
     }
     if (cmd != L"info" && cmd != L"sistema" && cmd != L"sessioni" && cmd != L"app" &&
