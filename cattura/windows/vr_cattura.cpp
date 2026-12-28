@@ -6,13 +6,18 @@
 //
 // Uso:
 //   vr_cattura.exe --versione   stampa la versione
-//   vr_cattura.exe info         stampa una riga JSON con frequenza e uscita
+//   vr_cattura.exe info [ID]    stampa una riga JSON con frequenza e uscita (ID: un'uscita
+//                               scelta invece di quella predefinita)
+//   vr_cattura.exe uscite       stampa una riga JSON con le uscite attive:
+//                               {"ok":true,"attuale":"ID","uscite":[{"uid":"ID","nome":"..."}]}
 //   vr_cattura.exe sessioni     stampa una riga JSON con le app che hanno l'audio
-//                               aperto sull'uscita predefinita e se Windows permette
+//                               aperto su una qualsiasi uscita e se Windows permette
 //                               di registrarle una per una (Windows 11)
-//   vr_cattura.exe sistema      scrive su stderr una riga JSON di intestazione,
+//   vr_cattura.exe sistema [ID] scrive su stderr una riga JSON di intestazione,
 //                               poi su stdout l'audio: float32, 2 canali alternati.
-//                               Si ferma quando stdin viene chiuso.
+//                               Si ferma quando stdin viene chiuso. Con ID registra
+//                               quell'uscita (per esempio Cavo 1) senza cambiare
+//                               quella predefinita di Windows.
 //   vr_cattura.exe app PID      come "sistema", ma solo l'audio del processo PID e
 //                               dei suoi figli (process loopback, Windows 11)
 //
@@ -48,7 +53,7 @@
 #define VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK L"VAD\\Process_Loopback"
 #endif
 
-static const int VERSIONE = 2;
+static const int VERSIONE = 3;
 static const DWORD BUILD_PER_APP = 20348;   // prima build con il process loopback
 static const REFERENCE_TIME BUFFER_100NS = 2000000;   // 200 ms
 
@@ -298,10 +303,14 @@ int wmain(int argc, wchar_t** argv) {
         printf("vr_cattura %d\n", VERSIONE);
         return 0;
     }
-    if (cmd != L"info" && cmd != L"sistema" && cmd != L"sessioni" && cmd != L"app") {
-        fputs("uso: vr_cattura.exe info | sessioni | sistema | app PID | --versione\n", stderr);
+    if (cmd != L"info" && cmd != L"sistema" && cmd != L"sessioni" && cmd != L"app" &&
+        cmd != L"uscite") {
+        fputs("uso: vr_cattura.exe info [ID] | uscite | sessioni | sistema [ID] | app PID | --versione\n",
+              stderr);
         return 1;
     }
+    // uscita scelta (info e sistema): senza, quella predefinita di Windows
+    std::wstring id_scelto = (cmd == L"info" || cmd == L"sistema") && argc > 2 ? argv[2] : L"";
     DWORD pid_app = 0;
     if (cmd == L"app") {
         pid_app = argc > 2 ? (DWORD)wcstoul(argv[2], nullptr, 10) : 0;
@@ -326,8 +335,54 @@ int wmain(int argc, wchar_t** argv) {
     hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
                           __uuidof(IMMDeviceEnumerator), (void**)&en);
     if (FAILED(hr)) errore("Il servizio audio di Windows non risponde", hr, 2);
-    hr = en->GetDefaultAudioEndpoint(eRender, eConsole, &dev);
-    if (FAILED(hr)) errore("Nessuna uscita audio predefinita (altoparlanti o cuffie) attiva", hr, 2);
+    if (cmd == L"uscite") {
+        std::wstring id_pred;
+        IMMDevice* pred = nullptr;
+        if (SUCCEEDED(en->GetDefaultAudioEndpoint(eRender, eConsole, &pred))) {
+            LPWSTR w = nullptr;
+            if (SUCCEEDED(pred->GetId(&w)) && w) { id_pred = w; CoTaskMemFree(w); }
+            rilascia(pred);
+        }
+        IMMDeviceCollection* tutte = nullptr;
+        hr = en->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &tutte);
+        if (FAILED(hr)) errore("Non riesco a leggere le uscite audio", hr, 2);
+        UINT quante = 0;
+        tutte->GetCount(&quante);
+        std::string lista = "[";
+        for (UINT i = 0; i < quante; i++) {
+            IMMDevice* d = nullptr;
+            if (FAILED(tutte->Item(i, &d))) continue;
+            LPWSTR w = nullptr;
+            std::string id8, nome8;
+            if (SUCCEEDED(d->GetId(&w)) && w) { id8 = utf8(w); CoTaskMemFree(w); }
+            IPropertyStore* pst = nullptr;
+            if (SUCCEEDED(d->OpenPropertyStore(STGM_READ, &pst))) {
+                PROPVARIANT pv;
+                PropVariantInit(&pv);
+                if (SUCCEEDED(pst->GetValue(PK_NOME, &pv)) && pv.vt == VT_LPWSTR) nome8 = utf8(pv.pwszVal);
+                PropVariantClear(&pv);
+                rilascia(pst);
+            }
+            rilascia(d);
+            if (id8.empty()) continue;
+            if (lista.size() > 1) lista += ",";
+            lista += "{\"uid\":" + json(id8) + ",\"nome\":" + json(nome8.empty() ? id8 : nome8) + "}";
+        }
+        lista += "]";
+        rilascia(tutte);
+        printf("{\"ok\":true,\"attuale\":%s,\"uscite\":%s}\n", json(utf8(id_pred.c_str())).c_str(),
+               lista.c_str());
+        fflush(stdout);
+        return 0;
+    }
+
+    if (!id_scelto.empty()) {
+        hr = en->GetDevice(id_scelto.c_str(), &dev);
+        if (FAILED(hr)) errore("L'uscita scelta non c'e' piu' (scollegata o disattivata)", hr, 2);
+    } else {
+        hr = en->GetDefaultAudioEndpoint(eRender, eConsole, &dev);
+        if (FAILED(hr)) errore("Nessuna uscita audio predefinita (altoparlanti o cuffie) attiva", hr, 2);
+    }
 
     std::string nome;
     IPropertyStore* ps = nullptr;
@@ -340,17 +395,29 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     if (cmd == L"sessioni") {
-        IAudioSessionManager2* gestore = nullptr;
-        IAudioSessionEnumerator* elenco = nullptr;
-        hr = dev->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, (void**)&gestore);
-        if (FAILED(hr)) errore("Non riesco a leggere le app che usano l'audio", hr, 2);
-        hr = gestore->GetSessionEnumerator(&elenco);
-        if (FAILED(hr)) errore("Non riesco a leggere le app che usano l'audio", hr, 2);
-        int n = 0;
-        elenco->GetCount(&n);
+        // le app che hanno l'audio aperto su QUALSIASI uscita attiva (non solo la
+        // predefinita): anche quelle che suonano su un cavo virtuale
+        IMMDeviceCollection* tutte = nullptr;
+        if (FAILED(en->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &tutte)))
+            errore("Non riesco a leggere le uscite audio", E_FAIL, 2);
+        UINT quante = 0;
+        tutte->GetCount(&quante);
         const DWORD io = GetCurrentProcessId();
         std::vector<std::wstring> visti;
         std::string app = "[";
+        for (UINT u = 0; u < quante; u++) {
+        IMMDevice* du = nullptr;
+        if (FAILED(tutte->Item(u, &du))) continue;
+        IAudioSessionManager2* gestore = nullptr;
+        IAudioSessionEnumerator* elenco = nullptr;
+        if (FAILED(du->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, (void**)&gestore)) ||
+            FAILED(gestore->GetSessionEnumerator(&elenco))) {
+            rilascia(gestore);
+            rilascia(du);
+            continue;
+        }
+        int n = 0;
+        elenco->GetCount(&n);
         for (int i = 0; i < n; i++) {
             IAudioSessionControl* sc = nullptr;
             IAudioSessionControl2* sc2 = nullptr;
@@ -382,9 +449,12 @@ int wmain(int argc, wchar_t** argv) {
             rilascia(sc2);
             rilascia(sc);
         }
-        app += "]";
         rilascia(elenco);
         rilascia(gestore);
+        rilascia(du);
+        }
+        rilascia(tutte);
+        app += "]";
         printf("{\"ok\":true,\"build\":%lu,\"per_app\":%s,\"app\":%s}\n", (unsigned long)build,
                build >= BUILD_PER_APP ? "true" : "false", app.c_str());
         fflush(stdout);

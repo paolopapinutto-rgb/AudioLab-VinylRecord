@@ -40,7 +40,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.4.6"
+VERSIONE = "0.4.7"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -551,6 +551,9 @@ class Finestra(QMainWindow):
             w.setEnabled(scheda and not self.reg.registra)
         if not scheda:
             self.chk_esclusivo.setVisible(False)
+        if (not scheda and not cattura.MAC and self.sorgente() == "sistema"
+                and not self.reg.registra):
+            self.cb_scheda.setEnabled(self.cb_scheda.count() > 1)
         if not scheda and cattura.MAC and not self.reg.registra:
             # Mac, suono del Mac o app: Scheda e Frequenza sono quelle dell'uscita del Mac
             self.cb_scheda.setEnabled(self.cb_scheda.count() > 1)
@@ -591,7 +594,15 @@ class Finestra(QMainWindow):
             cb.clear()
         self.cb_driver.addItem("Suono del computer", (None, "Suono del computer"))
         self._caricamento = False
-        inf = cattura.info()
+        # Windows, suono del computer: l'uscita da registrare si sceglie (Cavo 1, Cavo 2…)
+        win_sistema = not cattura.MAC and self.sorgente() == "sistema"
+        lista = cattura.uscite() if (cattura.MAC or win_sistema) else {}
+        uscita_win = None
+        if win_sistema and lista.get("uscite"):
+            voluta = self.imp.get("uscita_windows")
+            if voluta in [u["uid"] for u in lista["uscite"]]:
+                uscita_win = voluta
+        inf = cattura.info(uscita=uscita_win) if uscita_win else cattura.info()
         self._info_sistema = inf
         if not inf.get("ok"):
             self.btn_rec.setEnabled(False)
@@ -602,10 +613,9 @@ class Finestra(QMainWindow):
         rate = int(inf.get("rate") or 48000)
         dispositivo = inf.get("dispositivo") or "uscita predefinita"
         self._caricamento = True
-        lista = cattura.uscite() if cattura.MAC else {}
         voci = lista.get("uscite")
         if voci:
-            att = lista.get("attuale")
+            att = uscita_win or lista.get("attuale")
             for u in voci:
                 self.cb_scheda.addItem(u["nome"], {"indice": None, "nome": u["nome"], "uid": u["uid"],
                                                    "ingressi": 2, "frequenza": rate})
@@ -613,8 +623,16 @@ class Finestra(QMainWindow):
             if k < 0:
                 k = next((i for i, u in enumerate(voci) if u["nome"] == dispositivo), 0)
             self.cb_scheda.setCurrentIndex(k)
-            self.cb_scheda.setToolTip("Uscita del Mac: dove senti il suono. La registrazione non "
-                                      "cambia, resta digitale.")
+            self.cb_scheda.setToolTip(
+                "Uscita del Mac: dove senti il suono. La registrazione non cambia, resta digitale."
+                if cattura.MAC else
+                "Uscita da registrare (anche i cavi virtuali come Cavo 1 e Cavo 2). L'uscita "
+                "predefinita di Windows non cambia.")
+        elif not cattura.MAC and self.sorgente() == "app":
+            # Windows, singola app: si registra l'app ovunque suoni
+            self.cb_scheda.addItem("Qualsiasi uscita (l'audio dell'app ovunque suoni)",
+                                   {"indice": None, "nome": dispositivo, "ingressi": 2,
+                                    "frequenza": rate})
         else:
             self.cb_scheda.addItem(dispositivo, {"indice": None, "nome": dispositivo,
                                                  "ingressi": 2, "frequenza": rate})
@@ -642,7 +660,8 @@ class Finestra(QMainWindow):
         elif cavo:
             fabbrica, cosa = cattura.fabbrica_cavo(), "il suono del Mac con AudioLab Cavo"
         else:
-            fabbrica, cosa = cattura.StreamCattura, "il suono del computer"
+            fabbrica = cattura.fabbrica_sistema(uscita_win)
+            cosa = "il suono del computer"
         try:
             self.reg.apri(None, "Suono del computer", [0, 1], rate, fabbrica=fabbrica)
         except Exception as e:
@@ -788,6 +807,13 @@ class Finestra(QMainWindow):
                 self.cb_ingressi.currentData())
 
     def _cambio(self, cosa):
+        if (cosa == "scheda" and not cattura.MAC and self.sorgente() == "sistema"
+                and not self._caricamento and not self.reg.registra):
+            uid = (self.cb_scheda.currentData() or {}).get("uid")
+            if uid:
+                self.imp.set("uscita_windows", uid)
+                self.apri_sistema()
+            return
         if (cosa in ("scheda", "frequenza") and cattura.MAC and self.sorgente() != "scheda"
                 and not self._caricamento and not self.reg.registra):
             if cosa == "scheda":
@@ -1504,6 +1530,7 @@ def verifica(file_risultato):
                 raise RuntimeError("%s non parte (%s)" % (cattura.NOME_EXE, cattura.problema()))
             righe.append("vr_cattura: %s" % cattura.percorso())
             righe.append("vr_cattura sessioni: %s" % cattura.sessioni())
+            righe.append("vr_cattura uscite: %s" % cattura.uscite())
             inf = cattura.info()
             righe.append("vr_cattura info: %s" % inf)
             if "non parte" in str(inf.get("errore", "")) or "non risponde" in str(

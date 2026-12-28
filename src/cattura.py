@@ -131,10 +131,12 @@ def _json(testo):
     return None
 
 
-def info(tempo=8):
-    """dict con ok, rate, dispositivo (oppure ok False ed errore)."""
+def info(tempo=8, uscita=None):
+    """dict con ok, rate, dispositivo (oppure ok False ed errore). uscita: su Windows l'ID
+    di un'uscita scelta invece di quella predefinita."""
     try:
-        r = subprocess.run(_comando("info"), capture_output=True, timeout=tempo,
+        r = subprocess.run(_comando("info", uscita) if uscita else _comando("info"),
+                           capture_output=True, timeout=tempo,
                            stdin=subprocess.DEVNULL, creationflags=_SENZA_FINESTRA)
     except Exception as e:
         return {"ok": False, "errore": "il programma di cattura non parte: %s" % e}
@@ -160,6 +162,14 @@ def sessioni(tempo=8):
     d.setdefault("per_app", False)
     d["app"].sort(key=lambda a: (not a.get("attiva"), str(a.get("nome", "")).lower()))
     return d
+
+
+def fabbrica_sistema(uscita=None):
+    """Suono del computer: tutta l'uscita predefinita o, su Windows, quella scelta (per
+    esempio Cavo 1 di AudioLoopBack) senza cambiare la predefinita."""
+    def fabbrica(**parametri):
+        return StreamCattura(comando=("sistema", uscita) if uscita else ("sistema",), **parametri)
+    return fabbrica
 
 
 def fabbrica_cavo():
@@ -258,11 +268,12 @@ def microfono(tempo=8):
 
 
 def uscite(tempo=8):
-    """Mac: uscite audio vere (casse, cuffie, schede) e quella attuale.
+    """Uscite audio (Mac: casse, cuffie, schede vere; Windows: tutte quelle attive, cavi
+    virtuali compresi) e quella attuale.
     dict con ok, attuale (UID) e uscite: lista di dict uid, nome."""
     try:
         r = subprocess.run(_comando("uscite"), capture_output=True, timeout=tempo,
-                           stdin=subprocess.DEVNULL)
+                           stdin=subprocess.DEVNULL, creationflags=_SENZA_FINESTRA)
         d = _json(r.stdout.decode("utf-8", "replace")) or {}
     except Exception as e:
         d = {"ok": False, "errore": str(e)}

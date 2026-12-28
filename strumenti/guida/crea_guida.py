@@ -330,8 +330,12 @@ def contenuto():
                    "app restano fuori. <b>Solo Windows 11.</b> Su Windows 10 il menu lo segnala."],
     ], [50 * mm, LARGH - 50 * mm]))
     s.extend(punti(
-        "Nell'elenco compaiono le app che hanno l'audio aperto, prima quelle che stanno suonando; le altre "
-        "hanno «(ferma)». Se un'app non c'è, falla partire e premi il pulsante con la freccia circolare accanto al menu, che aggiorna l'elenco.",
+        "Nell'elenco compaiono le app che hanno l'audio aperto, su qualsiasi uscita (anche un cavo "
+        "virtuale), prima quelle che stanno suonando; le altre hanno «(ferma)». Se un'app non c'è, falla "
+        "partire e premi il pulsante con la freccia circolare accanto al menu, che aggiorna l'elenco.",
+        "<b>Windows, Suono del computer:</b> nel menu <b>Scheda</b> scegli quale uscita registrare "
+        "(altoparlanti, cuffie, oppure Cavo 1 e Cavo 2 di AudioLoopBack); l'uscita predefinita di Windows "
+        "non cambia e la scelta resta per le volte dopo. Con un'app la Scheda è «qualsiasi uscita».",
         "La registrazione è digitale, senza passare da convertitori, alla frequenza dell'uscita (di solito "
         "48 kHz). Driver, scheda e frequenza non si scelgono.",
         "Il livello dipende dal volume dell'app (e, per «Suono del computer», anche da quello di Windows): "

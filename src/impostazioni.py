@@ -24,6 +24,7 @@ PREDEFINITE = {
     "contenitore_master": "wav",       # wav / flac / aiff
     "contenitore_cd": "wav",           # wav / flac / aiff
     "esporta_mp3": False,
+    "uscita_windows": "",              # Windows, suono del computer: uscita da registrare (ID)
     "salva_auto": "",                  # alla fine di ogni registrazione: "" / mp3 / flac / cd
     "salva_auto_solo": False,          # dopo il salvataggio automatico la bozza va nel cestino
     "controlla_aggiornamenti": True,   # controllo silenzioso all'avvio (si collega a GitHub)

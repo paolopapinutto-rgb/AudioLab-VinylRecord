@@ -541,3 +541,50 @@ def test_frequenza_vera_della_cattura(tmp_path, monkeypatch):
     assert b.dati["frequenza"] == 48000
     assert wavlive.leggi_info(b.wav)["rate"] == 48000
     f.close()
+
+
+def test_windows_sceglie_uscita(tmp_path, monkeypatch):
+    """Windows, suono del computer: il menu Scheda elenca le uscite (anche Cavo 1 e Cavo 2)
+    e si registra quella scelta, senza cambiare la predefinita; con un'app la Scheda è
+    «qualsiasi uscita»."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import cattura
+    from test_cattura import FINTO
+    monkeypatch.setattr(cattura, "MAC", False)
+    monkeypatch.setattr(cattura, "disponibile", lambda: True)
+    monkeypatch.setattr(cattura, "_comando", lambda *a: [sys.executable, FINTO] + list(a))
+    monkeypatch.setattr(cattura, "_SENZA_FINESTRA", 0)
+    monkeypatch.setattr(cattura, "uscite", lambda: {
+        "ok": True, "attuale": "{presonus}",
+        "uscite": [{"uid": "{presonus}", "nome": "Altoparlanti (PreSonus Studio 26)"},
+                   {"uid": "{cavo1}", "nome": "Cavo 1 (AudioLoopBack)"},
+                   {"uid": "{cavo2}", "nome": "Cavo 2 (AudioLoopBack)"}]})
+    chieste = []
+
+    def info(tempo=8, uscita=None):
+        chieste.append(uscita)
+        nomi = {None: "PreSonus", "{cavo1}": "Cavo 1 (AudioLoopBack)"}
+        return {"ok": True, "rate": 48000, "dispositivo": nomi.get(uscita, uscita)}
+    monkeypatch.setattr(cattura, "info", info)
+    app, f = _finestra(tmp_path, monkeypatch)
+    f.cb_sorgente.setCurrentIndex(f.cb_sorgente.findData("sistema"))
+    assert f.cb_scheda.count() == 3 and f.cb_scheda.isEnabled()
+    assert f.cb_scheda.currentText().startswith("Altoparlanti")
+    assert f.reg.stream.comando == ("sistema",)
+    f.cb_scheda.setCurrentIndex(1)
+    assert f.imp.get("uscita_windows") == "{cavo1}"
+    assert f.reg.stream.comando == ("sistema", "{cavo1}") and chieste[-1] == "{cavo1}"
+    assert f.cb_scheda.currentText() == "Cavo 1 (AudioLoopBack)" and f.btn_rec.isEnabled()
+    assert not f.cb_frequenza.isEnabled()          # la frequenza la decide Windows
+    # riaprendo il programma la scelta resta
+    f.close()
+    app, f2 = _finestra(tmp_path, monkeypatch)
+    f2.imp.set("uscita_windows", "{cavo1}")
+    f2.cb_sorgente.setCurrentIndex(0)
+    f2.cb_sorgente.setCurrentIndex(f2.cb_sorgente.findData("sistema"))
+    assert f2.cb_scheda.currentText() == "Cavo 1 (AudioLoopBack)"
+    # con un'app: qualsiasi uscita, bloccata
+    k = next(i for i in range(f2.cb_sorgente.count()) if str(f2.cb_sorgente.itemData(i)).startswith("app:"))
+    f2.cb_sorgente.setCurrentIndex(k)
+    assert f2.cb_scheda.currentText().startswith("Qualsiasi uscita") and not f2.cb_scheda.isEnabled()
+    f2.close()
