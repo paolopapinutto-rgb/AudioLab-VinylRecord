@@ -456,6 +456,14 @@ static int cattura(pid_t pid_app) {
             AudioHardwareDestroyProcessTap(tap);
             return errore(@"non riesco a preparare la cattura", st);
         }
+        // il dispositivo interno della cattura alla stessa frequenza dell'uscita del Mac:
+        // da solo resterebbe alla sua (di solito 48 kHz) anche se l'uscita è a 44,1
+        Float64 voluta = frequenza(uscita);
+        if (voluta > 0) {
+            AudioObjectPropertyAddress ar = indirizzo(kAudioDevicePropertyNominalSampleRate);
+            AudioObjectSetPropertyData(agg, &ar, 0, NULL, sizeof(voluta), &voluta);
+            for (int i = 0; i < 20 && (int)(frequenza(agg) + 0.5) != (int)(voluta + 0.5); i++) usleep(50000);
+        }
 
         dispatch_queue_t coda = dispatch_queue_create("vr_cattura", DISPATCH_QUEUE_SERIAL);
         __block float *buf = NULL;

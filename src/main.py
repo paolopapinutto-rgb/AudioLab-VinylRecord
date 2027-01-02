@@ -40,7 +40,7 @@ import wavlive  # noqa: E402
 from vu import Vu  # noqa: E402
 
 NOME_APP = "AudioLab - VinylRecord"
-VERSIONE = "0.4.9"
+VERSIONE = "0.5.0"
 BASE_MINIMA = 3  # versione minima della base (exe) necessaria a questo codice
 
 SPAZIO_MINIMO = 2 * 1024 ** 3   # sotto i 2 GB liberi si avvisa prima di registrare
@@ -597,9 +597,14 @@ class Finestra(QMainWindow):
         self.reg.chiudi()
         ottenuta = cattura.imposta_frequenza(uid, hz)
         self.apri_sistema()
+        vera = (self.reg.config or {}).get("frequenza")
         if ottenuta != hz:
             self._mostra_ingresso(self.lbl_ingresso.text() + "\nL'uscita non ha accettato %s." %
                                   _khz(hz), False)
+        elif vera and vera != hz:
+            self._mostra_ingresso(self.lbl_ingresso.text() + "\nL'uscita è a %s, ma macOS consegna "
+                                  "la cattura a %s: si registra a %s." % (_khz(hz), _khz(vera),
+                                                                           _khz(vera)), False)
 
     def apri_sistema(self):
         """Sorgenti «Suono del computer» e «App»: apre la cattura dell'uscita predefinita

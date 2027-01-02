@@ -73,6 +73,20 @@ jobs:
           U=$(./vr_cattura_mac uscita | python3 -c "import json,sys; print(json.load(sys.stdin).get('uid') or '')")
           [ -n "$U" ] && ./vr_cattura_mac frequenze "$U"
 
+      # la cattura deve arrivare alla frequenza dell'uscita anche dopo averla cambiata
+      - name: Prova della frequenza della cattura
+        run: |
+          U=$(./vr_cattura_mac uscita | python3 -c "import json,sys; print(json.load(sys.stdin).get('uid') or '')")
+          ./vr_cattura_mac frequenze "$U"
+          for HZ in 44100 48000; do
+            if ./vr_cattura_mac frequenze "$U" | grep -q "$HZ"; then
+              ./vr_cattura_mac imposta_frequenza "$U" $HZ
+              ( sleep 2 ) | ./vr_cattura_mac sistema > /dev/null 2> testa.txt || true
+              head -1 testa.txt
+              python3 -c "import json; t=json.loads(open('testa.txt').readline()); assert not t.get('ok') or t['rate']==$HZ, t; print('cattura a', t.get('rate'), 'con uscita a', $HZ)"
+            fi
+          done
+
       # AudioLab Cavo: cavo audio virtuale (driver HAL), dal codice di BlackHole
       # (GPL-3.0) con nome e identificativi propri; per i Mac senza cattura nativa
       - name: Compila AudioLab Cavo (driver)
